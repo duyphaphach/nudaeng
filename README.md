@@ -28,7 +28,7 @@ Download the newest version from [Releases](../../releases/latest):
 
 Right-click him, or click his face in the menu bar or the taskbar corner, for his size, the edges, every state, and **Quit**. Choose a state again to see another act. He does not start by himself when you log in.
 
-On Linux he needs an Intel or AMD computer (x86-64) and a desktop with a compositor, which GNOME, KDE and Xfce have. GNOME shows his face in the bar only with the AppIndicator extension, which Ubuntu has. Right-click him instead when it is missing.
+On Linux he needs an Intel or AMD computer (x86-64) and a desktop with a compositor, which GNOME, KDE and Xfce have. GNOME shows his face in the bar only with the AppIndicator extension, which Ubuntu has. Right-click him instead when it is missing. Without a graphics card, for example in a virtual machine, he needs half a processor core on Ubuntu 22.04 and Debian 12, and about a tenth on newer systems.
 
 ## How he knows what Claude does
 
