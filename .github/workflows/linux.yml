@@ -28,39 +28,6 @@ jobs:
           sleep 3; node test/desktop.mjs /usr/bin/nudaeng; code=$?; tail -5 /tmp/wm.log; exit $code
           S
           xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session bash /tmp/run.sh
-      - name: Bench
-        if: always()
-        timeout-minutes: 5
-        run: |
-          cat > /tmp/use.py <<'P'
-          import os, sys, time
-          def tree(root):
-              kids = {}
-              for p in filter(str.isdigit, os.listdir('/proc')):
-                  try: f = open(f'/proc/{p}/stat').read().rsplit(')', 1)[1].split(); kids.setdefault(int(f[1]), []).append((int(p), int(f[11]) + int(f[12])))
-                  except OSError: pass
-              out, todo = {}, [root]
-              while todo:
-                  at = todo.pop()
-                  for p, t in kids.get(at, []): out[p] = t; todo.append(p)
-              f = open(f'/proc/{root}/stat').read().rsplit(')', 1)[1].split(); out[root] = int(f[11]) + int(f[12]); return out
-          def pss(p):
-              try: return sum(int(l.split()[1]) for l in open(f'/proc/{p}/smaps_rollup') if l.startswith('Pss:')) / 1024
-              except OSError: return 0
-          root = int(sys.argv[1]); a = tree(root); time.sleep(12); b = tree(root)
-          print('BENCH', sys.argv[2], 'cpu %.1f%%' % (sum(b[p] - a.get(p, 0) for p in b) / os.sysconf('SC_CLK_TCK') / 12 * 100), 'pss %.0f MB' % sum(map(pss, b)), ' '.join('%s:%.1f%%/%.0fMB' % (open(f'/proc/{p}/comm').read().strip(), (b[p] - a.get(p, 0)) / os.sysconf('SC_CLK_TCK') / 12 * 100, pss(p)) for p in b))
-          P
-          cat > /tmp/bench.sh <<'S'
-          xfwm4 --compositor=on > /tmp/wm.log 2>&1 &
-          sleep 2; xdotool mousemove 300 300
-          one() { name=$1; shift; env "$@" /usr/bin/nudaeng 2>/dev/null & p=$!; sleep 12; python3 /tmp/use.py $(pgrep -x nudaeng | head -1) $name; import -silent -window root screens/bench-$name.png; pkill -x nudaeng; sleep 2; }
-          mkdir -p screens
-          one plain A=1
-          one nocompositing WEBKIT_DISABLE_COMPOSITING_MODE=1
-          one nodmabuf WEBKIT_DISABLE_DMABUF_RENDERER=1
-          one both WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
-          S
-          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session bash /tmp/bench.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screens-x11, path: "screens/*" }
