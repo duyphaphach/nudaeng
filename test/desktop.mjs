@@ -76,6 +76,7 @@ try {
   await sleep(5); await click(400, 300); hands.key('a'); await sleep(0.5); check('the window behind has the keyboard', told('key a') === 1);
   reply = ask(); e = await card('8-own-answer'); if (e) { await click(e.left + 100, e.bottom - 81); await sleep(1); for (const letter of 'green tea') { hands.key(letter); await sleep(0.06); } await sleep(1); await shot('9-typed'); hands.key('Return'); }
   said = await reply(); check(`an answer of your own arrives: ${said}`, said === 'green tea'); check('no letter of it went to the window behind', told('key') === 1);
+  if (process.env.NUDAENG_KEYS) { const list = run('xwininfo', '-root', '-tree'); console.log(list); for (const [, id] of list.matchAll(/(0x\w+) "[^"]*udaeng/g)) console.log(run('bash', '-c', `xwininfo -id ${id} | grep -E 'Map State|geometry|Absolute'; xprop -id ${id} | grep -E 'STATE|TYPE|input'`)); }
   await sleep(1); hands.key('b'); await sleep(0.5); check('the window you worked in has the keyboard again', told('key b') === 1);
   await sleep(5); await point(400, 300); reply = ask(); await work(20); e = (await shot('10-elsewhere')).card; check('he comes although you never pause', e); session('busy'); said = await reply(); await sleep(1);
   check(`he takes the card away when you answer in Claude Code: ${said}`, e && said === 'nothing' && !(await shot('11-gone')).card);

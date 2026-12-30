@@ -112,8 +112,8 @@ mod os {
     pub fn prepare() {
         let default = |name, value| if std::env::var_os(name).is_none() { unsafe { std::env::set_var(name, value) } };
         default("GDK_BACKEND", "x11");
-        // The driver of Nvidia can leave the window empty: https://github.com/tauri-apps/tauri/issues/9394
-        if std::path::Path::new("/proc/driver/nvidia").exists() { default("WEBKIT_DISABLE_DMABUF_RENDERER", "1") }
+        // Then only the part of the window that changed is drawn: he needs a fifth of the work. Some graphics drivers also leave the window empty without these: https://github.com/tauri-apps/tauri/issues/9394
+        for name in ["WEBKIT_DISABLE_COMPOSITING_MODE", "WEBKIT_DISABLE_DMABUF_RENDERER"] { default(name, "1") }
     }
 
     /// A small helper window, so that a desktop with tiles does not make him one of them. KDE hides such windows while their app is not in front, so there he stays a normal one.
@@ -175,7 +175,20 @@ mod os {
         if !mine { return Ok(()) }
         match BEFORE.load(Relaxed) {
             // Only a window that goes away hands the keyboard back to a Wayland window.
-            0 => { window.hide()?; window.show() }
+            0 => {
+                let gtk = window.gtk_window()?;
+                match std::env::var("NUDAENG_KEYS").as_deref() {
+                    Ok("later") => { gtk.hide(); gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || { gtk.show_all(); gtk.set_keep_above(true); gtk.stick(); }); }
+                    Ok("helper") => {
+                        let helper = gtk::Window::new(gtk::WindowType::Toplevel);
+                        helper.set_type_hint(WindowTypeHint::Utility); helper.set_decorated(false); helper.set_default_size(1, 1); helper.set_skip_taskbar_hint(true); helper.set_opacity(0.0);
+                        helper.show(); helper.present();
+                        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || unsafe { helper.destroy() });
+                    }
+                    _ => { window.hide()?; window.show()? }
+                }
+                Ok(())
+            }
             before => { to_front(before); Ok(()) }
         }
     }
