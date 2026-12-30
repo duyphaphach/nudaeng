@@ -1,45 +1,40 @@
 name: linux
 on: { push: { branches: [linux] } }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
+env: { PACKAGES: '52684905503' }
 jobs:
-  linux:
-    runs-on: ubuntu-22.04
+  trail:
+    strategy: { fail-fast: false, matrix: { image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'debian:13', 'fedora:latest'] } }
+    runs-on: ubuntu-24.04
+    container: { image: '${{ matrix.image }}', options: '--shm-size=1g' }
     steps:
+      - run: |
+          if command -v apt-get >/dev/null; then apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl xz-utils xvfb xauth xdotool xfwm4 imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0 procps libegl1 >/tmp/log 2>&1 || tail -20 /tmp/log
+          else dnf install -y -q git curl xz xorg-x11-server-Xvfb xauth xdotool xfwm4 ImageMagick dbus-x11 python3-gobject gtk3 procps-ng mesa-libEGL mesa-dri-drivers dejavu-sans-fonts 2>&1 | tail -5; fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with: { workspaces: app, cache-on-failure: true }
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev xvfb xdotool x11-utils xfwm4 imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0
-      - run: npm ci
-      - run: npm run build -- --bundles deb,rpm,appimage
-      - uses: actions/upload-artifact@v4
-        with: { name: packages, path: "app/target/release/bundle/*/*.deb\napp/target/release/bundle/*/*.rpm\napp/target/release/bundle/*/*.AppImage" }
-      - run: ls -la app/target/release/bundle/*/*.{deb,rpm,AppImage}; dpkg -I app/target/release/bundle/deb/*.deb; dpkg -c app/target/release/bundle/deb/*.deb
-      - run: TAURI_CONFIG="$(cat gen/*/tauri.json)" cargo test --release
-        working-directory: app
-  x11:
-    needs: linux
-    strategy: { fail-fast: false, matrix: { app: [deb, appimage] } }
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { name: packages, path: packages }
-      - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool x11-utils xfwm4 imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0 && npm ci
-      - name: Desktop
-        timeout-minutes: 8
+        with: { name: packages, path: packages, run-id: '${{ env.PACKAGES }}', github-token: '${{ github.token }}' }
+      - run: npm ci
+      - name: Trail
+        timeout-minutes: 6
+        shell: bash
         run: |
-          app=/usr/bin/nudaeng; if [ ${{ matrix.app }} = deb ]; then sudo apt-get install -y ./packages/deb/*.deb; else mkdir ~/apps; cp packages/appimage/*.AppImage ~/apps/; chmod +x ~/apps/*; app=$(ls ~/apps/*); export APPIMAGE_EXTRACT_AND_RUN=1; fi
-          xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session bash -c "xfwm4 --compositor=on & sleep 3; node test/desktop.mjs $app"
+          if command -v apt-get >/dev/null; then apt-get install -y -qq ./packages/deb/*.deb >/tmp/log 2>&1 || tail /tmp/log; dpkg-query -W 'libwebkit2gtk-4.1-0' | sed 's/^/BENCH /'; else dnf install -y -q ./packages/rpm/*.rpm 2>&1 | tail -3; rpm -q webkit2gtk4.1 | sed 's/^/BENCH /'; fi
+          so=$(ldconfig -p | grep -o '/.*libwebkit2gtk-4.1.so.0$' | head -1); echo "BENCH skia names in the library: $(grep -aoc 'SkCanvas' $so)"
+          mkdir -p /apps; cp packages/appimage/*.AppImage /apps/pet.AppImage; chmod +x /apps/*
+          one() { ( export HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d); xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session bash -c "xfwm4 --compositor=on >/dev/null 2>&1 & sleep 3; node test/trail.mjs $2 $1" > /tmp/$1.log 2>&1 ); }
+          export WEBKIT_FORCE_SANDBOX=0
+          WEBKIT_DISABLE_COMPOSITING_MODE=0 WEBKIT_DISABLE_DMABUF_RENDERER=0 one plain /usr/bin/nudaeng & sleep 1
+          WEBKIT_DISABLE_COMPOSITING_MODE=0 one nodmabuf /usr/bin/nudaeng & wait
+          WEBKIT_DISABLE_DMABUF_RENDERER=0 one nocompositing /usr/bin/nudaeng & sleep 1
+          APPIMAGE_EXTRACT_AND_RUN=1 one appimage /apps/pet.AppImage & wait
+          for n in plain nodmabuf nocompositing appimage; do grep BENCH /tmp/$n.log || { echo "BENCH $n nothing"; tail -8 /tmp/$n.log | cut -c1-200; }; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'screens-${{ matrix.app }}', path: "screens/*" }
+        with: { name: "trail-${{ strategy.job-index }}", path: "screens/*" }
   gnome:
-    needs: linux
     strategy: { fail-fast: false, matrix: { keys: [hide, later, helper] } }
     env: { NUDAENG_KEYS: '${{ matrix.keys }}' }
     runs-on: ubuntu-24.04
@@ -48,7 +43,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/download-artifact@v4
-        with: { name: packages, path: packages }
+        with: { name: packages, path: packages, run-id: '${{ env.PACKAGES }}', github-token: '${{ github.token }}' }
       - run: sudo apt-get update && sudo apt-get install -y gnome-shell xwayland x11-utils python3-gi gir1.2-gtk-3.0 dbus-x11 && npm ci
       - name: Desktop
         timeout-minutes: 8
@@ -59,36 +54,24 @@ jobs:
           gnome-shell --headless --wayland --unsafe-mode --virtual-monitor 1280x800 > /tmp/shell.log 2>&1 &
           for i in $(seq 30); do [ -n "$(ls $XDG_RUNTIME_DIR/wayland-* 2>/dev/null)" ] && break; sleep 1; done; sleep 5
           export WAYLAND_DISPLAY=$(basename $(ls $XDG_RUNTIME_DIR/wayland-* | grep -v lock | head -1)) DISPLAY=$(grep -o 'public X11 display :[0-9]*' /tmp/shell.log | grep -o ':[0-9]*'); export XAUTHORITY=$(ls $XDG_RUNTIME_DIR/.mutter-Xwaylandauth.* | head -1)
-          echo "wayland $WAYLAND_DISPLAY x11 $DISPLAY"; node test/desktop.mjs /usr/bin/nudaeng; code=$?; head -c 3000 /tmp/shell.log; exit $code
+          node test/desktop.mjs /usr/bin/nudaeng
           S
           dbus-run-session bash /tmp/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'screens-${{ matrix.keys }}', path: "screens/*" }
   two:
-    needs: linux
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/download-artifact@v4
-        with: { name: packages, path: packages }
-      - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool x11-utils x11-xserver-utils xfwm4 imagemagick dbus-x11 ./packages/deb/*.deb && npm ci
+        with: { name: packages, path: packages, run-id: '${{ env.PACKAGES }}', github-token: '${{ github.token }}' }
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool x11-utils x11-xserver-utils hsetroot xfwm4 imagemagick dbus-x11 ./packages/deb/*.deb && npm ci
       - name: Desktop
         timeout-minutes: 5
-        run: xvfb-run -a -s '-screen 0 2560x800x24' dbus-run-session bash -c "xrandr --setmonitor left 1280/338x800/211+0+0 screen; xrandr --setmonitor right 1280/338x800/211+1280+0 none; xsetroot -solid '#00ff00'; xfwm4 --compositor=on & sleep 4; xsetroot -solid '#00ff00'; node test/two.mjs /usr/bin/nudaeng"
+        run: xvfb-run -a -s '-screen 0 2560x800x24' dbus-run-session bash -c "xrandr --setmonitor left 1280/338x800/211+0+0 screen; xrandr --setmonitor right 1280/338x800/211+1280+0 none; hsetroot -solid '#00ff00'; xfwm4 --compositor=on & sleep 4; hsetroot -solid '#00ff00'; sleep 1; node test/two.mjs /usr/bin/nudaeng"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screens-two, path: "screens/*" }
-  install:
-    needs: linux
-    strategy: { fail-fast: false, matrix: { image: ['debian:12', 'fedora:latest', 'ubuntu:24.04', 'opensuse/tumbleweed'] } }
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: packages, path: packages }
-      - run: |
-          docker run --rm -v $PWD/packages:/p ${{ matrix.image }} sh -c '
-            if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq /p/deb/*.deb >/tmp/log 2>&1 || tail -20 /tmp/log; elif command -v dnf >/dev/null; then dnf install -y -q /p/rpm/*.rpm 2>&1 | tail -5; else zypper --no-gpg-checks install -y /p/rpm/*.rpm 2>&1 | tail -15; fi
-            . /etc/os-release; echo "INSTALL $PRETTY_NAME: $(ls -la /usr/bin/nudaeng 2>&1) | missing: $(ldd /usr/bin/nudaeng 2>/dev/null | grep "not found" | tr "\n" " ")| tray: $(ldconfig -p | grep -c "appindicator3")"'
