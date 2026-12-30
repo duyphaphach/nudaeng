@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn finds_the_window_of_a_chat() {
-        let home = fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("desk-pet-editor-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("desk-pet-editor-{}", std::process::id()));
         for folder in ["my shop/api", "my shop/web", "blog/drafts", "all"] { fs::create_dir_all(home.join(folder)).unwrap() }
         let file = home.join("all/shop.code-workspace");
         fs::write(&file, "\u{feff}{\n  // The shop, \"both\" parts\n  \"folders\": [{ \"path\": \"../my shop/api\" }, /* and */ { \"path\": \"../my shop/web\", }, { \"uri\": \"vscode-remote://ssh/x\" },],\n  \"settings\": { \"a\": \"http://x, ]\" },\n}").unwrap();
