@@ -1,8 +1,8 @@
 # Nudaeng
 
-A small dog that lives on your desktop, on macOS and Windows. He shows what your running Claude Code sessions do, brings you Claude's questions, holds on to the edges of the screen, and reacts when you play with him.
+A small dog that lives on your desktop, on macOS, Windows and Linux. He shows what your running Claude Code sessions do, brings you Claude's questions, holds on to the edges of the screen, and reacts when you play with him.
 
-**[Download him for macOS or Windows](../../releases/latest)** · [Answer Claude from him](#answer-claude-from-him) · [Make your own pet](#make-your-own-pet)
+**[Download him for macOS, Windows or Linux](../../releases/latest)** · [Answer Claude from him](#answer-claude-from-him) · [Make your own pet](#make-your-own-pet)
 
 He does not do the same thing every time. Most states have more ways to show them, called acts, each with its own lines. He picks one at random when a state begins, and another one when it lasts long. At an edge of the screen he puts on a costume instead. These are all of them:
 
@@ -22,8 +22,13 @@ Download the newest version from [Releases](../../releases/latest):
 | --- | --- | --- |
 | macOS 12 or later | `.dmg` | The app is not signed by Apple. Try to open it once, then go to System Settings > Privacy & Security and click **Open Anyway** |
 | Windows 10 or 11 | `-setup.exe` | The app is not signed by Microsoft. Click **More info**, then **Run anyway** |
+| Ubuntu 22.04, Debian 12 or later | `.deb` | Install it with `sudo apt install ./Nudaeng_*.deb`, then open Nudaeng from your apps |
+| Fedora | `.rpm` | Install it with `sudo dnf install ./Nudaeng-*.rpm`, then open Nudaeng from your apps |
+| Another Linux | `.AppImage` | Put it in a folder of your own, make it executable with `chmod +x`, and open it |
 
 Right-click him, or click his face in the menu bar or the taskbar corner, for his size, the edges, every state, and **Quit**. Choose a state again to see another act. He does not start by himself when you log in.
+
+On Linux he needs an Intel or AMD computer (x86-64) and a desktop with a compositor, which GNOME, KDE and Xfce have. GNOME shows his face in the bar only with the AppIndicator extension, which Ubuntu has. Right-click him instead when it is missing.
 
 ## How he knows what Claude does
 
@@ -42,6 +47,8 @@ Two limits: "Low on cookies" never starts by itself, because nothing records how
 
 Right-click him and turn on **Answer Claude from here**. When Claude asks a question or needs a permission, he waits for a short pause in your work, but never more than about 4 seconds. Then he comes to the screen you work on and lands beside your pointer with a card. Click an answer, and he carries it back.
 
+Most Linux desktops use Wayland now, which hides the pointer from every app while it is over another window. There he looks at the place where he saw it last, and lands there with the card. In a session with X11 he always finds you.
+
 | On the card | What it does |
 | --- | --- |
 | An option, or your own words | Answers the question. He takes the keyboard only while you type in the field |
@@ -58,7 +65,7 @@ The menu adds one entry under `hooks.PermissionRequest` in the `settings.json` o
 
 You need pictures, not code. One picture is enough. Up to 28 states can have their own, and a state with several pictures shows one of them at random.
 
-1. Fork or download this project, and run `npm install`. You need [Node](https://nodejs.org) 22, and [Rust](https://rustup.rs) for the desktop app. macOS also needs the Xcode command line tools, and Windows the Visual Studio C++ build tools.
+1. Fork or download this project, and run `npm install`. You need [Node](https://nodejs.org) 22, and [Rust](https://rustup.rs) for the desktop app. macOS also needs the Xcode command line tools, Windows the Visual Studio C++ build tools, and Linux [these packages](https://v2.tauri.app/start/prerequisites/#linux).
 2. Put your pictures in a folder.
 3. Ask your coding agent, for example Claude Code, in the project folder:
 
@@ -105,8 +112,8 @@ Add `-- --model=oat` to use another model for once. To change it for good, chang
 | `app/src/main.rs` | The window, the pointer and the menu of the system |
 | `app/src/claude.rs` | Reads Claude's sessions |
 | `app/src/ask.rs`, `app/src/link.rs` | Carries questions and answers, and adds the entry to Claude's settings |
-| `app/src/system.rs` | What macOS and Windows do in different ways |
+| `app/src/system.rs` | What macOS, Windows and Linux do in different ways |
 | `tools/` | The commands |
-| `test/` | The tests, with one that plays with him on a real Windows desktop |
+| `test/` | The tests, with two that play with him on a real desktop: `desktop.ps1` on Windows and `desktop.mjs` on Linux |
 
-Only `app/src/` knows on which system he runs. Everything else is the same code on macOS and Windows.
+Only `app/src/` knows on which system he runs. Everything else is the same code on every system.

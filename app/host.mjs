@@ -1,4 +1,4 @@
-// The page inside the desktop app. It is the same on macOS and Windows. main.rs gives it the pointer, Claude's sessions, the menu and the window.
+// The page inside the desktop app. It is the same on every system. main.rs gives it the pointer, Claude's sessions, the menu and the window.
 import { watcher } from '../claude.mjs';
 import { start } from '../play.mjs';
 import { allow, answer, comes, deny, place as beside, understand } from './ask.mjs';

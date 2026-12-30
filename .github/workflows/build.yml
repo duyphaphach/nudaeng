@@ -1,4 +1,4 @@
-# Tests the code, builds the app for macOS and Windows, and tries the Windows one on a real desktop. It builds the model in pet.json. A tag such as v1.0.0 also makes a release with the downloads.
+# Tests the code, builds the app for macOS, Windows and Linux, and tries the last two on a real desktop. It builds the model in pet.json. A tag such as v1.0.0 also makes a release with the downloads.
 name: build
 on:
   push:
@@ -18,6 +18,8 @@ jobs:
         include:
           - { name: macOS, os: macos-15-intel, args: '--target universal-apple-darwin --bundles dmg', files: 'app/target/universal-apple-darwin/release/bundle/dmg/*.dmg' }
           - { name: Windows, os: windows-latest, args: '--bundles nsis', files: 'app/target/release/bundle/nsis/*-setup.exe' }
+          # The oldest system in use decides: what is built here also runs on newer ones.
+          - { name: Linux, os: ubuntu-22.04, args: '--bundles deb,rpm,appimage', files: 'app/target/release/bundle/*/*.{deb,rpm,AppImage}' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -28,6 +30,8 @@ jobs:
         with: { targets: "${{ matrix.name == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}" }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: app, cache-on-failure: true }
+      - if: matrix.name == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xdotool x11-utils xfwm4 imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0
       - run: npm ci
       - run: npm test
       - run: npm run build -- "--model=$MODEL" ${{ matrix.args }}
@@ -45,13 +49,23 @@ jobs:
           $pet = Get-Content app/gen/*/tauri.json | ConvertFrom-Json
           Start-Process -Wait (Get-Item app/target/release/bundle/nsis/*-setup.exe).FullName /S
           ./test/desktop.ps1 "$env:LOCALAPPDATA/$($pet.productName)/$($pet.mainBinaryName).exe" $pet.identifier
+      - name: Install the app and try it on the desktop
+        if: matrix.name == 'Linux'
+        timeout-minutes: 8
+        run: |
+          sudo apt-get install -y ./app/target/release/bundle/deb/*.deb
+          app=/usr/bin/$(jq -r .mainBinaryName app/gen/*/tauri.json)
+          xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session bash -c "xfwm4 --compositor=on & sleep 3; node test/desktop.mjs $app"
+      - if: always()
+        shell: bash
+        run: mkdir -p files && cp ${{ matrix.files }} files/
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'pet-${{ matrix.name }}', path: "${{ matrix.files }}\nscreens/*", if-no-files-found: warn }
+        with: { name: 'pet-${{ matrix.name }}', path: "files/*\nscreens/*", if-no-files-found: warn }
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Downloads for macOS and Windows." || true
-          gh release upload "$GITHUB_REF_NAME" ${{ matrix.files }} --clobber
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Downloads for macOS, Windows and Linux." || true
+          gh release upload "$GITHUB_REF_NAME" files/* --clobber

@@ -65,3 +65,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'screens-${{ matrix.keys }}', path: "screens/*" }
+  two:
+    needs: linux
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: packages }
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool x11-utils x11-xserver-utils xfwm4 imagemagick dbus-x11 ./packages/deb/*.deb && npm ci
+      - name: Desktop
+        timeout-minutes: 5
+        run: xvfb-run -a -s '-screen 0 2560x800x24' dbus-run-session bash -c "xrandr --setmonitor left 1280/338x800/211+0+0 screen; xrandr --setmonitor right 1280/338x800/211+1280+0 none; xsetroot -solid '#00ff00'; xfwm4 --compositor=on & sleep 4; xsetroot -solid '#00ff00'; node test/two.mjs /usr/bin/nudaeng"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens-two, path: "screens/*" }
+  install:
+    needs: linux
+    strategy: { fail-fast: false, matrix: { image: ['debian:12', 'fedora:latest', 'ubuntu:24.04', 'opensuse/tumbleweed'] } }
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: packages }
+      - run: |
+          docker run --rm -v $PWD/packages:/p ${{ matrix.image }} sh -c '
+            if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq /p/deb/*.deb >/tmp/log 2>&1 || tail -20 /tmp/log; elif command -v dnf >/dev/null; then dnf install -y -q /p/rpm/*.rpm 2>&1 | tail -5; else zypper --no-gpg-checks install -y /p/rpm/*.rpm 2>&1 | tail -15; fi
+            . /etc/os-release; echo "INSTALL $PRETTY_NAME: $(ls -la /usr/bin/nudaeng 2>&1) | missing: $(ldd /usr/bin/nudaeng 2>/dev/null | grep "not found" | tr "\n" " ")| tray: $(ldconfig -p | grep -c "appindicator3")"'

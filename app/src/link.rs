@@ -121,6 +121,9 @@ mod tests {
         assert_eq!(all["hooks"][EVENT].as_array().unwrap().len(), 2, "one entry, however often it is added, and none from the old place");
         change(&mut all, me, false).unwrap();
         assert_eq!(all.to_string(), text, "nothing else changed, also not the order");
+        change(&mut all, "/home/me/apps/Nudaeng_1.2.0_amd64.AppImage", true).unwrap();
+        change(&mut all, "/home/me/apps/Nudaeng_1.3.0_amd64.AppImage", true).unwrap();
+        assert_eq!(all["hooks"][EVENT].as_array().unwrap().len(), 2, "a newer version takes the place of the older one");
         let mut empty = json!({});
         change(&mut empty, me, true).unwrap();
         change(&mut empty, me, false).unwrap();
