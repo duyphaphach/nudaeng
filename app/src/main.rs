@@ -16,6 +16,7 @@ use tauri::{
 };
 
 const MAC: bool = cfg!(target_os = "macos");
+const LINUX: bool = cfg!(target_os = "linux");
 
 /// The part of a screen without the menu bar, the Dock or the taskbar: left, top, width, height.
 /// macOS places windows in points, which are the same on every screen. Windows places them in pixels.
@@ -50,7 +51,7 @@ fn cover(window: &WebviewWindow, here: bool) -> Option<()> {
 /// Does nothing when he is not on the screen `old` any more, because then something else moved him in the meantime.
 fn show_on(window: &WebviewWindow, old: Area, new: Area) -> Option<()> {
     // Windows changes the size of a window by itself when it comes to a screen with another scale.
-    let fits = MAC || window.outer_size().is_ok_and(|s| (s.width as f64, s.height as f64) == (new.2, new.3));
+    let fits = MAC || window.outer_size().is_ok_and(|s| (s.width as f64, s.height as f64) == (new.2, new.3)) && (!LINUX || is_at(window, new));
     {
         let place = window.state::<Place>();
         let mut now = place.0.lock().unwrap();
@@ -63,8 +64,19 @@ fn show_on(window: &WebviewWindow, old: Area, new: Area) -> Option<()> {
         window.set_position(LogicalPosition::new(new.0, new.1)).ok()
     } else {
         window.set_position(PhysicalPosition::new(new.0, new.1)).ok()?;
-        window.set_size(PhysicalSize::new(new.2, new.3)).ok()
+        window.set_size(PhysicalSize::new(new.2, new.3)).ok()?;
+        if LINUX { insist(window.clone(), new) }
+        Some(())
     }
+}
+fn is_at(window: &WebviewWindow, area: Area) -> bool { window.outer_position().is_ok_and(|p| (p.x as f64, p.y as f64) == (area.0, area.1)) }
+/// A Linux desktop may refuse a place where the window does not fit while it still has its old size. So this asks again until it is there.
+fn insist(window: WebviewWindow, area: Area) {
+    thread::spawn(move || for pause in [40, 40, 80, 160, 320] {
+        thread::sleep(Duration::from_millis(pause));
+        if *window.state::<Place>().0.lock().unwrap() != area { return }
+        if !is_at(&window, area) { let _ = window.set_position(PhysicalPosition::new(area.0, area.1)); }
+    });
 }
 
 /// He starts to hunt from this screen, and will come back to it.
