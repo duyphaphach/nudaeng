@@ -12,7 +12,7 @@ const [app] = process.argv.slice(2), sleep = (seconds) => wait(seconds * 1000), 
 const shell = (code) => { const said = run('gdbus', 'call', '--session', '--dest', 'org.gnome.Shell', '--object-path', '/org/gnome/Shell', '--method', 'org.gnome.Shell.Eval', code); if (!said.startsWith('(true')) throw new Error(`GNOME said ${said} to ${code}`); return said; };
 const KEYS = { Return: 'Return', Down: 'Down', ' ': 'space' }, hands = WAYLAND ? {
   move: (x, y) => shell(`mouse.notify_absolute_motion(global.get_current_time() * 1000, ${x}, ${y})`), by: (x) => shell(`mouse.notify_relative_motion(global.get_current_time() * 1000, ${x}, 0)`),
-  button: (number, on) => shell(`mouse.notify_button(global.get_current_time() * 1000, ${{ 1: 272, 3: 273 }[number]}, imports.gi.Clutter.ButtonState.${on ? 'PRESSED' : 'RELEASED'})`),
+  button: (number, on) => shell(`mouse.notify_button(global.get_current_time() * 1000, ${number}, imports.gi.Clutter.ButtonState.${on ? 'PRESSED' : 'RELEASED'})`),
   key: (name) => shell(`for (const on of [1, 0]) board.notify_keyval(global.get_current_time() * 1000, imports.gi.Clutter.KEY_${KEYS[name] ?? name}, on)`), picture: (file) => run('gdbus', 'call', '--session', '--dest', 'org.gnome.Shell.Screenshot', '--object-path', '/org/gnome/Shell/Screenshot', '--method', 'org.gnome.Shell.Screenshot.Screenshot', 'false', 'false', file),
 } : {
   move: (x, y) => run('xdotool', 'mousemove', x, y), by: (x) => run('xdotool', 'mousemove_relative', '--', x, 0), button: (number, on) => run('xdotool', on ? 'mousedown' : 'mouseup', number), key: (name) => run('xdotool', 'key', KEYS[name] ?? name), picture: (file) => run('import', '-silent', '-window', 'root', file),
