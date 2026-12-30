@@ -1,0 +1,28 @@
+name: gnome
+on: { push: { branches: [linux] } }
+permissions: { contents: read, actions: read }
+jobs:
+  gnome:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: packages, run-id: 52682281738, github-token: '${{ github.token }}' }
+      - run: sudo apt-get update && sudo apt-get install -y gnome-shell xwayland x11-utils python3-gi gir1.2-gtk-3.0 dbus-x11 && npm ci
+      - name: Desktop
+        timeout-minutes: 8
+        run: |
+          sudo apt-get install -y ./packages/deb/*.deb
+          export XDG_RUNTIME_DIR=$(mktemp -d) XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME; chmod 700 $XDG_RUNTIME_DIR
+          cat > /tmp/run.sh <<'S'
+          gnome-shell --headless --wayland --unsafe-mode --virtual-monitor 1280x800 > /tmp/shell.log 2>&1 &
+          for i in $(seq 30); do [ -n "$(ls $XDG_RUNTIME_DIR/wayland-* 2>/dev/null)" ] && break; sleep 1; done; sleep 5
+          export WAYLAND_DISPLAY=$(basename $(ls $XDG_RUNTIME_DIR/wayland-* | grep -v lock | head -1)) DISPLAY=$(grep -o 'public X11 display :[0-9]*' /tmp/shell.log | grep -o ':[0-9]*'); export XAUTHORITY=$(ls $XDG_RUNTIME_DIR/.mutter-Xwaylandauth.* | head -1)
+          echo "wayland $WAYLAND_DISPLAY x11 $DISPLAY"; node test/desktop.mjs /usr/bin/nudaeng; code=$?; head -c 3000 /tmp/shell.log; exit $code
+          S
+          dbus-run-session bash /tmp/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens-gnome, path: "screens/*" }

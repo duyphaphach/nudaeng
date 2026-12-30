@@ -17,7 +17,7 @@ const KEYS = { Return: 'Return', Down: 'Down', ' ': 'space' }, hands = WAYLAND ?
 } : {
   move: (x, y) => run('xdotool', 'mousemove', x, y), by: (x) => run('xdotool', 'mousemove_relative', '--', x, 0), button: (number, on) => run('xdotool', on ? 'mousedown' : 'mouseup', number), key: (name) => run('xdotool', 'key', KEYS[name] ?? name), picture: (file) => run('import', '-silent', '-window', 'root', file),
 };
-if (WAYLAND) { shell('imports.ui.main.overview.hide()'); shell("for (const [name, kind] of [['mouse', 'POINTER'], ['board', 'KEYBOARD']]) globalThis[name] = imports.gi.Clutter.get_default_backend().get_default_seat().create_virtual_device(imports.gi.Clutter.InputDeviceType[`${kind}_DEVICE`])"); }
+if (WAYLAND) { shell('Main.overview.hide()'); shell("for (const [name, kind] of [['mouse', 'POINTER'], ['board', 'KEYBOARD']]) globalThis[name] = imports.gi.Clutter.get_default_backend().get_default_seat().create_virtual_device(imports.gi.Clutter.InputDeviceType[`${kind}_DEVICE`])"); }
 /** The screen without the bars of the desktop. */
 const [LEFT, TOP, WIDE, TALL] = /=\s*([\d, ]+)/.exec(run('xprop', '-root', '_NET_WORKAREA'))[1].split(',').map(Number), W = LEFT + WIDE, H = TOP + TALL, temp = mkdtempSync(join(tmpdir(), 'behind-')), log = join(temp, 'log.txt'); mkdirSync('screens', { recursive: true }); writeFileSync(log, '');
 let failed = 0; const check = (what, ok) => { console.log(`${ok ? 'ok      ' : 'FAILED  '}${what}`); if (!ok) failed++; };
@@ -80,7 +80,7 @@ try {
   await sleep(5); await point(400, 300); reply = ask(); await work(20); e = (await shot('10-elsewhere')).card; check('he comes although you never pause', e); session('busy'); said = await reply(); await sleep(1);
   check(`he takes the card away when you answer in Claude Code: ${said}`, e && said === 'nothing' && !(await shot('11-gone')).card);
 
-  session('waiting', 'permission prompt'); await sleep(6); const f = (await shot('12-back')).him; await point(f.x, f.bottom - 40); await sleep(0.5); await down(3); await up(3); await sleep(2); await shot('13-menu');
+  session('waiting', 'permission prompt'); await sleep(6); const f = (await shot('12-back')).him; await point(f.x, TOP + 60); await sleep(0.5); await down(3); await up(3); await sleep(2); await shot('13-menu');
   // The sixth line of his menu tells Claude Code to bring its questions here.
   for (let i = 0; i < 6; i++) { hands.key('Down'); await sleep(0.1); } await shot('14-link'); hands.key('Return'); await sleep(2); await shot('15-linked');
   const settings = join(claude, 'settings.json'), hook = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).hooks?.PermissionRequest?.[0].hooks[0] : null; check(`his menu links him to Claude Code: ${hook?.command}`, hook?.args[0] === '--ask' && existsSync(hook.command));
