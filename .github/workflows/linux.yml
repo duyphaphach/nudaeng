@@ -2,57 +2,14 @@ name: linux
 on: { push: { branches: [linux] } }
 permissions: { contents: read, actions: read }
 jobs:
-  old:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with: { workspaces: app, cache-on-failure: true }
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - run: npm ci
-      - run: npm run build -- --bundles deb
-      - run: mkdir packages; cp app/target/release/bundle/*/*.{deb,rpm,AppImage} packages/ || true; ls -la packages; file packages/* | sed 's/^/BENCH /'
-        shell: bash {0}
-      - uses: actions/upload-artifact@v4
-        with: { name: 'packages-old', path: 'packages/*' }
-  two-gnome:
-    needs: old
-    strategy: { fail-fast: false, matrix: { behind: [wayland, x11] } }
-    env: { BEHIND: '${{ matrix.behind }}' }
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - uses: actions/download-artifact@v4
-        with: { pattern: 'packages-old', merge-multiple: true, path: packages }
-      - run: sudo apt-get update && sudo apt-get install -y gnome-shell xwayland x11-xserver-utils x11-utils python3-gi gir1.2-gtk-3.0 dbus-x11 ./packages/*.deb && npm ci
-      - name: Desktop
-        timeout-minutes: 5
-        run: |
-          export XDG_RUNTIME_DIR=$(mktemp -d) XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME; chmod 700 $XDG_RUNTIME_DIR
-          cat > /tmp/run.sh <<'S'
-          gnome-shell --headless --wayland --unsafe-mode --virtual-monitor 1280x800 --virtual-monitor 1280x800 > /tmp/shell.log 2>&1 &
-          for i in $(seq 30); do [ -n "$(ls $XDG_RUNTIME_DIR/wayland-* 2>/dev/null)" ] && break; sleep 1; done; sleep 5
-          export WAYLAND_DISPLAY=$(basename $(ls $XDG_RUNTIME_DIR/wayland-* | grep -v lock | head -1)) DISPLAY=$(grep -o 'public X11 display :[0-9]*' /tmp/shell.log | grep -o ':[0-9]*'); export XAUTHORITY=$(ls $XDG_RUNTIME_DIR/.mutter-Xwaylandauth.* | head -1)
-          node test/two.mjs /usr/bin/nudaeng
-          S
-          dbus-run-session bash /tmp/run.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'screens-two-${{ matrix.behind }}', path: "screens/*" }
   gnome:
-    needs: old
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/download-artifact@v4
-        with: { pattern: 'packages-*', merge-multiple: true, path: packages }
+        with: { pattern: 'packages-old', merge-multiple: true, path: packages, run-id: '52690457939', github-token: '${{ github.token }}' }
       - run: sudo apt-get update && sudo apt-get install -y gnome-shell xwayland x11-utils python3-gi gir1.2-gtk-3.0 dbus-x11 ./packages/*.deb && npm ci
       - name: Desktop
         timeout-minutes: 8
@@ -68,3 +25,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'screens-gnome', path: "screens/*" }
+  x11:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'packages-old', merge-multiple: true, path: packages, run-id: '52690457939', github-token: '${{ github.token }}' }
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool x11-utils xfwm4 imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0 ./packages/*.deb && npm ci
+      - name: Desktop
+        timeout-minutes: 8
+        run: xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session bash -c "xfwm4 --compositor=on & sleep 3; node test/desktop.mjs /usr/bin/nudaeng"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'screens-x11', path: "screens/*" }
