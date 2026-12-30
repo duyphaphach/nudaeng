@@ -189,22 +189,27 @@ mod os {
         }
     }
 
-    /// Under Wayland a menu does not hear of a click on another window, and gets no keys. So he takes the keyboard while it is open, and closes it when that goes somewhere else.
+    /// The library waits until his menu says that it closes. GTK does not say so when it closes with a submenu open, and then he would stand still for good. So this looks after the menu while it is open.
+    /// Under Wayland a menu also does not hear of a click on another window, and gets no keys. So there he takes the keyboard, and the menu closes when that goes somewhere else.
     pub fn beside_menu(window: &WebviewWindow, show: impl FnOnce() -> tauri::Result<()>) -> tauri::Result<()> {
-        if std::env::var_os("WAYLAND_DISPLAY").is_none() { return show() }
-        // While you type an answer he has it already.
+        // While you type an answer he has the keyboard already.
         let (before, typing) = (in_front(), window.gtk_window()?.is_active());
-        let mut mine = before.filter(|_| typing);
-        if !typing { keys(window, true)? }
+        let takes = std::env::var_os("WAYLAND_DISPLAY").is_some() && !typing;
+        let (mut mine, mut menu) = (before.filter(|_| typing), None::<gtk::MenuShell>);
+        if takes { keys(window, true)? }
         let watch = gtk::glib::timeout_add_local(Duration::from_millis(100), move || {
+            let mut open = gtk::grab_get_current().and_then(|w| w.downcast::<gtk::MenuShell>().ok());
+            while let Some(above) = open.as_ref().and_then(|m| m.parent_shell()).and_then(|w| w.downcast().ok()) { open = Some(above) }
             let now = in_front();
+            let left = (takes || typing) && mine.is_some() && now != mine;
             if mine.is_none() { mine = now.filter(|_| now != before) }
-            else if now != mine && let Some(menu) = gtk::grab_get_current().and_then(|w| w.downcast::<gtk::Menu>().ok()) { menu.cancel() }
+            if let Some(menu) = &menu && (left || open.is_none()) { menu.cancel() }
+            if open.is_some() { menu = open }
             gtk::glib::ControlFlow::Continue
         });
         let done = show();
         watch.remove();
-        if !typing { keys(window, false)? }
+        if takes { keys(window, false)? }
         done
     }
 

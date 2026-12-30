@@ -60,7 +60,8 @@ listen('pointer', async ({ payload }) => {
 for (const type of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel']) {
   addEventListener(type, (e) => {
     if (own.has(e) || card.has(e.target)) return;
-    e.stopImmediatePropagation(); at = [e.clientX, e.clientY];
+    // A cancel does not say where.
+    e.stopImmediatePropagation(); if (type !== 'pointercancel') at = [e.clientX, e.clientY];
     if (type === 'pointerdown' && e.button === 0 && !e.ctrlKey) { down = true; stage.setPointerCapture?.(e.pointerId); tell(type, ...at); }
     if (down && (type === 'pointerup' || type === 'pointercancel' || (type === 'pointermove' && !(e.buttons & 1)))) { down = false; tell('pointerup', ...at); if (!origin) localStorage.setItem('place', pet.now()); }
   }, true);

@@ -1,5 +1,6 @@
 //! Tells Claude Code to bring its questions here: one entry under `PermissionRequest` in its settings.json, added and removed only from the menu.
 use serde_json::{Value, json};
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -9,10 +10,11 @@ const EVENT: &str = "PermissionRequest";
 
 fn settings(app: &AppHandle) -> Result<PathBuf, String> { Ok(crate::claude::folder(app.path().home_dir().map_err(|e| e.to_string())?).join("settings.json")) }
 fn program() -> Result<String, String> {
-    // An AppImage runs from a folder that is gone when it ends, and tells here where its file is.
-    if let Some(file) = std::env::var_os("APPIMAGE").filter(|_| cfg!(target_os = "linux")) { return Ok(file.to_string_lossy().into_owned()) }
-    Ok(std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned())
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    Ok(image(&me, std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")).unwrap_or(me).to_string_lossy().into_owned())
 }
+/// An AppImage runs from a folder that is gone when it ends, and tells where that is and where its file is. Every program started from another AppImage hears the same about that one.
+fn image(me: &Path, folder: Option<OsString>, file: Option<OsString>) -> Option<PathBuf> { (cfg!(target_os = "linux") && me.starts_with(fs::canonicalize(folder?).ok()?)).then_some(file?.into()) }
 /// Claude Code will start this program at every question. So it must be at a place where it will still be tomorrow, and where nobody else can put another one.
 fn stays(program: &str) -> Result<(), String> {
     // macOS runs an app from its disk image, or from a hidden copy, until you move it.
@@ -29,10 +31,16 @@ fn open_to_others(m: &fs::Metadata) -> bool {
     (m.uid() != 0 && m.uid() != unsafe { libc::geteuid() }) || m.mode() & 0o002 != 0 || (cfg!(target_os = "macos") && m.mode() & 0o020 != 0 && ![0, ADMIN].contains(&m.gid()))
 }
 
+/// The name of the program. The file of an AppImage has the title of the pet instead, and mostly its version: Big Miso_1.0.0_amd64.AppImage is big-miso.
+fn name(path: &str) -> String {
+    let file = path.rsplit(['/', '\\']).next().unwrap_or_default().to_lowercase();
+    let Some(title) = file.strip_suffix(".appimage") else { return file };
+    let mut parts = title.rsplitn(3, '_').skip(1);
+    let title = match (parts.next(), parts.next()) { (Some(version), Some(title)) if version.starts_with(|c: char| c.is_ascii_digit()) => title, _ => title };
+    title.split(|c: char| !c.is_ascii_alphanumeric()).filter(|part| !part.is_empty()).collect::<Vec<_>>().join("-")
+}
 /// An entry of this pet, also one from before he was moved.
 fn ours(hook: &Value, program: &str) -> bool {
-    // The file name of an AppImage goes on with its version: Pet_1.0.0_amd64.AppImage.
-    let name = |path: &str| { let file = path.rsplit(['/', '\\']).next().unwrap_or_default().to_lowercase(); if file.ends_with(".appimage") { file.split('_').next().unwrap_or_default().into() } else { file } };
     hook["args"] == json!([crate::ask::FLAG]) && hook["command"].as_str().is_some_and(|command| name(command) == name(program))
 }
 fn has(all: &Value, program: &str) -> bool {
@@ -124,11 +132,21 @@ mod tests {
         change(&mut all, "/home/me/apps/Nudaeng_1.2.0_amd64.AppImage", true).unwrap();
         change(&mut all, "/home/me/apps/Nudaeng_1.3.0_amd64.AppImage", true).unwrap();
         assert_eq!(all["hooks"][EVENT].as_array().unwrap().len(), 2, "a newer version takes the place of the older one");
+        for (file, program) in [("Nudaeng_1.2.0_amd64.AppImage", "nudaeng"), ("Nudaeng.AppImage", "nudaeng"), ("Nudaeng_1.2.0_amd64 (1).AppImage", "nudaeng"), ("Big Miso_1.0.0_amd64.AppImage", "big-miso"), ("My_Dog_1.0.0_amd64.AppImage", "my-dog"), ("My_Dog.AppImage", "my-dog")] { assert_eq!(name(&format!("/home/me/{file}")), program) }
         let mut empty = json!({});
         change(&mut empty, me, true).unwrap();
         change(&mut empty, me, false).unwrap();
         assert_eq!(empty, json!({}));
         assert!(change(&mut json!({ "hooks": [] }), me, true).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn knows_its_own_image() {
+        let (folder, file) = (std::env::temp_dir(), Some(OsString::from("/home/me/Pet.AppImage")));
+        assert_eq!(image(&fs::canonicalize(&folder).unwrap().join("usr/bin/pet"), Some(folder.clone().into()), file.clone()), Some("/home/me/Pet.AppImage".into()));
+        assert_eq!(image(Path::new("/usr/bin/pet"), Some(folder.into()), file.clone()), None, "started from the terminal of another one");
+        assert_eq!(image(Path::new("/usr/bin/pet"), None, file), None);
     }
 
     #[cfg(unix)]
