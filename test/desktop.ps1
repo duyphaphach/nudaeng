@@ -46,6 +46,14 @@ function Find($name) {
   $m = $xs | Measure-Object -Minimum -Maximum -Average; $n = $ys | Measure-Object -Minimum -Maximum -Average
   [pscustomobject]@{ Left = $m.Minimum; Right = $m.Maximum; X = [int]$m.Average; Top = $n.Minimum; Bottom = $n.Maximum; Y = [int]$n.Average; Count = $xs.Count; White = $white }
 }
+# His buttons have a color that he does not have.
+function Cookies($name) {
+  $b = Shot $name; $xs = @(); $ys = @()
+  for ($y = 0; $y -lt $work.Bottom; $y += 3) { for ($x = 0; $x -lt $work.Right; $x += 3) { $c = $b.GetPixel($x, $y); if ($c.R -gt 251 -and [Math]::Abs($c.G - 226) -lt 4 -and [Math]::Abs($c.B - 174) -lt 4) { $xs += $x; $ys += $y } } }
+  $b.Dispose(); if ($xs.Count -lt 60) { return $null }
+  $m = $xs | Measure-Object -Average; $n = $ys | Measure-Object -Minimum -Maximum
+  [pscustomobject]@{ X = [int]$m.Average; Top = $n.Minimum; Bottom = $n.Maximum }
+}
 # He tells a joke now and then. This looks again until there is no bubble, the large white thing beside him.
 function Find-Quiet($name) { for ($i = 0; $i -lt 20; $i++) { $a = Find $name; if ($a -and $a.White -lt 80) { break }; Start-Sleep 1 }; $a }
 # The card is the only large white thing on the screen.
@@ -111,6 +119,12 @@ try {
   Session 'waiting' 'permission prompt'; Start-Sleep 6; $d = Find '12-back'
   Point $d.X $d.Y; Start-Sleep -Milliseconds 500; [Win]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); [Win]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2; [void](Shot '13-menu')
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}'); Start-Sleep 1
+  # This session runs in no VS Code, so there are two buttons: a new chat, and hide.
+  Session 'idle' ''; Point 300 300; Start-Sleep 9; $g = Find-Quiet '14-rests'; Point $g.X $g.Y; Start-Sleep -Milliseconds 1500; $k = Cookies '15-buttons'; Check 'his buttons show beside him' ($k -and $k.Bottom - $k.Top -gt 45)
+  if ($k) {
+    Click $k.X ($k.Bottom - 6); Point 300 300; Start-Sleep 4; $h = Find-Quiet '16-hidden'; Check 'the last one hides him' ($h -and $h.Bottom -lt $g.Bottom - 30)
+    if ($h) { Click $h.X $h.Y }; Point 300 300; Start-Sleep 4; $h = Find-Quiet '17-back'; Check 'a click brings him back' ($h -and $h.Bottom -gt $g.Bottom - 20)
+  }
   Check 'he is still running' (-not $pet.HasExited)
   $all = Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq $pet.Id -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match [regex]::Escape($Id)) }
   $t0 = ($all | ForEach-Object { (Get-Process -Id $_.ProcessId -ErrorAction Ignore).CPU } | Measure-Object -Sum).Sum; Start-Sleep 10

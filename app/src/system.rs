@@ -116,7 +116,18 @@ mod os {
         default("GDK_BACKEND", "x11");
         // Then only the part of the window that changed is drawn: without a graphics card he needs a fifth of the work. Some graphics drivers also leave the window empty without these: https://github.com/tauri-apps/tauri/issues/9394
         // Before 2.52 the old pictures of him stay on the screen this way.
-        if unsafe { webkit2gtk_sys::webkit_get_minor_version() } >= 52 { for name in ["WEBKIT_DISABLE_COMPOSITING_MODE", "WEBKIT_DISABLE_DMABUF_RENDERER"] { default(name, "1") } }
+        if unsafe { webkit2gtk_sys::webkit_get_minor_version() } >= 52 { for name in LIGHT { default(name, "1") } }
+    }
+    const LIGHT: [&str; 2] = ["WEBKIT_DISABLE_COMPOSITING_MODE", "WEBKIT_DISABLE_DMABUF_RENDERER"];
+    /// Another program starts as if you started it: without what `prepare` set, and without the folders that an AppImage adds to the paths.
+    pub fn as_before(command: &mut std::process::Command) {
+        for name in LIGHT.into_iter().chain(["GDK_BACKEND"]) { command.env_remove(name); }
+        let Some(own) = std::env::var("APPDIR").ok().filter(|own| own.starts_with('/')) else { return };
+        for (name, value) in std::env::vars_os() {
+            let Some(value) = value.to_str().filter(|v| v.contains(&own)) else { continue };
+            let kept = value.split(':').filter(|part| !part.starts_with(&own)).collect::<Vec<_>>().join(":");
+            if kept.is_empty() { command.env_remove(name) } else { command.env(name, kept) };
+        }
     }
 
     /// A small helper window, so that a desktop with tiles does not make him one of them. KDE hides such windows while their app is not in front, so there he stays a normal one.

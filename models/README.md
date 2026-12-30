@@ -147,7 +147,7 @@ For a completely different body, name your own file in `model.json`, `"code": "m
 | `draw(state, t, hand)` | One moment, `t` seconds into the loop, as `{ move, picture }`: a transform and SVG code. `hand` says what the visitor does: `look`, `tilt`, `lean`, `stretch`, `out` (how far he leans out from an edge) and more |
 | `seconds(state)` | How long the loop of a state is |
 | `body` | Points in the drawing: `neck`, `feet`, `middle`, `tall`, `face`, `mouth`, and `touch` with the boxes for head and body |
-| `edges` | For each edge: `line`, where the edge lies in the drawing, and `mouth(out)`, where his speech bubble points |
+| `edges` | For each edge: `line`, where the edge lies in the drawing, and `mouth(out)`, where his speech bubble points. If you like, `hide`: how far he goes when he hides |
 | `shadow` | For `standing` and any state or act: `[x, radius]`, or `null` for none |
 | `speed`, `crown`, `above`, `eating`, `swats` | Walking speed, the middle of his head, extra room for the bubble by state or act (`up` or `[across, up]`), seconds to eat, and whether he swings at the pointer in `error` |
 

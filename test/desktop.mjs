@@ -29,13 +29,13 @@ async function drag(x1, y1, x2, y2) { await point(x1, y1); await sleep(0.4); awa
 /** Somebody who works without a pause: the pointer never rests. */
 async function work(seconds) { for (let i = 0; i < seconds * 10; i++) { hands.by(i % 2 ? -3 : 3); await sleep(0.1); } }
 
-/** The dots of the screen, every third in both directions, that are not the green behind him. `white` counts the ones of his bubble or his card. */
+/** The dots of the screen, every third in both directions, that are not the green behind him. `white` counts the ones of his bubble or his card, and `cookies` is where his buttons are. */
 async function shot(name) {
   const file = join(process.cwd(), 'screens', `${name}.png`); hands.picture(file);
-  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true }), all = [], white = [];
-  for (let y = TOP; y < Math.min(H, info.height); y += 3) for (let x = LEFT; x < Math.min(W, info.width); x += 3) { const i = (y * info.width + x) * 3, [r, g, b] = [data[i], data[i + 1], data[i + 2]]; if (r > 60 || b > 60 || g < 180) { all.push([x, y]); if (r > 250 && g > 250 && b > 250) white.push([x, y]); } }
+  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true }), all = [], white = [], cookies = [];
+  for (let y = TOP; y < Math.min(H, info.height); y += 3) for (let x = LEFT; x < Math.min(W, info.width); x += 3) { const i = (y * info.width + x) * 3, [r, g, b] = [data[i], data[i + 1], data[i + 2]]; if (r > 60 || b > 60 || g < 180) { all.push([x, y]); if (r > 250 && g > 250 && b > 250) white.push([x, y]); if (r > 251 && Math.abs(g - 226) < 4 && Math.abs(b - 174) < 4) cookies.push([x, y]); } }
   const box = (dots) => { const xs = dots.map(([x]) => x), ys = dots.map(([, y]) => y), mean = (list) => Math.round(list.reduce((a, b) => a + b, 0) / list.length); return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys), x: mean(xs), y: mean(ys), count: dots.length }; };
-  return { him: all.length < 40 ? null : { ...box(all), white: white.length }, card: white.length < 2000 ? null : box(white) };
+  return { him: all.length < 40 ? null : { ...box(all), white: white.length }, card: white.length < 2000 ? null : box(white), cookies: cookies.length < 60 ? null : box(cookies) };
 }
 /** He tells a joke now and then. This looks again until there is no bubble. */
 async function find(name) { let him; for (let i = 0; i < 20; i++) { ({ him } = await shot(name)); if (him && him.white < 80) break; await sleep(1); } return him; }
@@ -89,7 +89,10 @@ try {
   // It opens at the pointer. The sixth of its nine lines tells Claude Code to bring its questions here.
   const m = await menu('19-again'); if (m) await click(f.x + 60, TOP + 60 + (m.bottom - TOP - 60) * 0.61); await sleep(2); await shot('20-linked');
   const settings = join(claude, 'settings.json'), hook = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).hooks?.PermissionRequest?.[0].hooks[0] : null; check(`his menu links him to Claude Code: ${hook?.command}`, hook?.args[0] === '--ask' && existsSync(hook.command));
-  session('idle'); await point(300, 300); await sleep(5); const t0 = use(pet.pid); await sleep(10); const t1 = use(pet.pid); check('he is still running', ended === null);
+  // This session runs in no VS Code, so there are two buttons: a new chat, and hide.
+  session('idle'); await point(300, 300); await sleep(9); const g = await find('21-rests'); await point(g.x, g.y); await sleep(1.5); const { cookies } = await shot('22-buttons'); check('his buttons show beside him', cookies && cookies.bottom - cookies.top > 45 && cookies.right < g.left + 30);
+  if (cookies) { await click(cookies.x, cookies.bottom - 6); await point(300, 300); await sleep(4); const h = await find('23-hidden'); check('the last one hides him', h && h.bottom < g.bottom - 30 && !(await shot('23-hidden')).cookies); if (h) await click(h.x, h.y); await point(300, 300); await sleep(4); check('a click brings him back', (await find('24-back'))?.bottom > g.bottom - 20); }
+  await sleep(2); const t0 = use(pet.pid); await sleep(10); const t1 = use(pet.pid); check('he is still running', ended === null);
   console.log(`uses ${((t1.seconds - t0.seconds) * 10).toFixed(0)}% of one core and ${t1.memory.toFixed(0)} MB in ${t1.count} processes, on a machine without a graphics card`);
 } catch (error) { console.error(error); failed++; } finally { pet.kill(); green.kill(); rmSync(file, { force: true }); rmSync(temp, { recursive: true }); }
 process.exit(failed ? 1 : 0);

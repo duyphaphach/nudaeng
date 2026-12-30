@@ -77,7 +77,7 @@ export function make({ title, pictures, says = {}, size = 1, head = 0.45, walks 
     shadow: { standing: [MIDDLE, 0.36 * wide] },
     body: { neck: [MIDDLE, FEET - 0.86 * tall], feet: FEET, middle: MIDDLE, tall, face: [MIDDLE, FEET - 0.75 * tall], mouth: [MIDDLE, FEET - 0.62 * tall], touch: { standing: [[MIDDLE - wide / 2, MIDDLE + wide / 2, FEET - tall - 12, FEET - tall * (1 - head)], [MIDDLE - wide / 2, MIDDLE + wide / 2, FEET - tall * (1 - head), FEET]] } },
     edges: {
-      left: { line: 0, mouth: (out) => [0.8 * across('left', out), FEET - 0.9 * tall] }, right: { line: 0, mouth: (out) => [-0.8 * across('right', out), FEET - 0.9 * tall] },
+      left: { line: 0, hide: 0.68 * across('left', 0.1), mouth: (out) => [0.8 * across('left', out), FEET - 0.9 * tall] }, right: { line: 0, hide: 0.68 * across('right', 0.1), mouth: (out) => [-0.8 * across('right', out), FEET - 0.9 * tall] },
       top: { line: 0, mouth: () => [MIDDLE_ON_EDGE, (ownEdge('top') ? high('top') : tall) + 14] }, bottom: { line: FEET, mouth: (out) => [MIDDLE_ON_EDGE, FEET - (ownEdge('bottom') ? high('bottom') : share.bottom(out) * tall)] },
     },
     draw(name, t, hand = {}) {

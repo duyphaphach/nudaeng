@@ -7,7 +7,7 @@ const drinks = { question: 'Which drink?', header: 'Drink', multiSelect: false, 
 
 test('a question becomes a card', () => {
   const it = understand(from('AskUserQuestion', { questions: [drinks, extras] }));
-  assert.deepEqual([it.name, it.session, it.kind, it.steps.length, it.steps[1].many], ['demo-shop', 's', 'question', 2, true]); assert.deepEqual(it.steps[0].options[1], { label: 'Coffee', show: 'Coffee', text: 'Hot too' });
+  assert.deepEqual([it.folder, it.session, it.kind, it.steps.length, it.steps[1].many], ['demo-shop', 's', 'question', 2, true]); assert.deepEqual(it.steps[0].options[1], { label: 'Coffee', show: 'Coffee', text: 'Hot too' });
 });
 test('the answer keeps the questions and adds your choice', () => {
   const { hookSpecificOutput: out } = JSON.parse(answer(from('AskUserQuestion', { questions: [drinks, extras] }), ['Tea', ['Milk', 'Lemon']]));
@@ -33,7 +33,7 @@ test('hidden letters are written out everywhere, and an emoji stays an emoji', (
   for (const fine of ['\u26a0\ufe0f ok', '\u{1f468}\u200d\u{1f4bb} 1\ufe0f\u20e3', 'a\tb', 'tiếng Việt, 日本語, 한국어']) assert.equal(understand(from('Bash', { command: fine })).detail, fine);
   const tricky = 'Te\u202ea', it = understand(from('AskUserQuestion', { questions: [{ question: 'Is\u00a0it \u200bfine?', options: [{ label: tricky }] }] }));
   assert.equal(it.steps[0].text, 'Is it \\u{200b}fine?'); assert.deepEqual(it.steps[0].options[0], { label: tricky, show: 'Te\\u{202e}a', text: '' }, 'Claude gets the label as it came');
-  assert.equal(understand({ id: 1, input: { cwd: '/work/a\u202eb/', tool_name: 'Bash', tool_input: { command: 'ls' } } }).name, 'a\\u{202e}b');
+  assert.equal(understand({ id: 1, input: { cwd: '/work/a\u202eb/', tool_name: 'Bash', tool_input: { command: 'ls' } } }).folder, 'a\\u{202e}b');
 });
 test('a plan and anything unknown stay in Claude Code', () => { assert.equal(understand(from('ExitPlanMode', { plan: 'x' })), null); assert.equal(understand({ id: 1, input: null }), null); assert.equal(understand(from('AskUserQuestion', {})), null); });
 

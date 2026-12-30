@@ -1,7 +1,8 @@
 // The page inside the desktop app. It is the same on every system. main.rs gives it the pointer, Claude's sessions, the menu and the window.
-import { watcher } from '../claude.mjs';
+import { latest, short, watcher } from '../claude.mjs';
 import { start } from '../play.mjs';
-import { allow, answer, comes, deny, place as beside, understand } from './ask.mjs';
+import { allow, answer, comes, deny, place as beside, understand, words as clean } from './ask.mjs';
+import { buttons as makeButtons } from './buttons.mjs';
 import { card as makeCard } from './card.mjs';
 
 export function host(it) {
@@ -11,7 +12,7 @@ const saved = (key, other) => localStorage.getItem(key) ?? other, stage = docume
 let size = +saved('size', 1), talks = saved('talk', 'yes') === 'yes', follows = saved('follow', 'yes') === 'yes', hunts = saved('hunt', 'yes') === 'yes', linked = false, down = false, grabbed = false, calm = 0, moving = false, spoke = -1e9, topic = '', at = [-1e4, -1e4], said = '';
 
 /** Full speed while something happens. Fewer pictures while he only breathes and the pointer is far away. */
-const PET = { desk: true, floorRoom: 4, away: 180, pace: () => (pet?.hunting() && pet.now() !== 'perch' ? 15 : calm > 40 ? 62 : 29), drawn, poked: () => called(), taken: () => letGo() };
+const PET = { desk: true, floorRoom: 4, away: 180, pace: () => (pet?.hunting() && pet.now() !== 'perch' ? 15 : calm > 40 ? 62 : 29), drawn, still: () => cookies.on(), poked: () => found() || called(), taken: () => letGo() };
 function measure() { const scale = SIZES[size]?.[1] ?? SIZES[1][1]; Object.assign(PET, { room: innerHeight / scale, reach: 26 / scale, slack: 5 / scale }); }
 let pet;
 measure(); pet = start(it, PET); addEventListener('resize', () => { if (!travelling) settle(); });
@@ -37,31 +38,40 @@ function solid(e, x, y) {
 }
 /** Is the pointer this close to his mouth? */
 const near = (gap) => { const k = innerWidth / stage.viewBox.baseVal.width, [x, y] = pet.mouth(); return Math.hypot(at[0] - x * k, at[1] - y * k) < gap; };
-const onCard = () => card.has(document.elementFromPoint(...at));
-/** Some systems let the window take the pointer only at places that it told before. The app then asks for this outline: him in rows as wide as he is there, and his card. While you hold him it is the whole window. */
+const onCard = () => { const e = document.elementFromPoint(...at); return card.has(e) || cookies.has(e); };
+/** Where he is on the screen. A strip of pictures is much wider than the one that shows. */
+function around() {
+  const him = stage.children[1], strip = him.querySelector('svg'); if (!strip) return him.getBoundingClientRect();
+  const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((key) => +strip.getAttribute(key)), all = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([a, b]) => new DOMPoint(a, b).matrixTransform(strip.parentNode.getScreenCTM())), xs = all.map((p) => p.x), ys = all.map((p) => p.y);
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+}
+/** Wayland does not tell where the pointer goes when it leaves him, so `at` stays where it was last. */
+let outside = false; document.documentElement.addEventListener('pointerleave', () => { if (outlined && !down) { outside = true; cookies.hover(null); } });
+/** Some systems let the window take the pointer only at places that it told before. The app then asks for this outline: him in rows as wide as he is there, his card and his buttons. While you hold him it is the whole window. */
 let outlined = false, told = '', looked = 0;
 function outline(now) {
   if (!outlined || now - looked < 120) return; looked = now;
   const boxes = [], ROW = 10, add = (x, y, w, h) => boxes.push([x, y, w, h].map(Math.round));
   if (down) add(0, 0, innerWidth, innerHeight);
   else {
-    const r = stage.children[1].getBoundingClientRect(), from = Math.max(0, r.left), to = Math.min(innerWidth, r.right);
+    const r = around(), from = Math.max(0, r.left), to = Math.min(innerWidth, r.right);
     for (let y = Math.max(0, r.top) + ROW / 2; y < Math.min(innerHeight, r.bottom + ROW); y += ROW) { let a = from, b = to; while (a < b && !onHim([a, y])) a += 5; while (b > a && !onHim([b, y])) b -= 5; if (b > a) add(a - 5, y - ROW / 2, b - a + 10, ROW); }
     if (card.open()) { const c = document.querySelector('#card').getBoundingClientRect(); add(c.left, c.top, c.width, c.height); }
+    if (cookies.on()) { const c = cookies.box(); add(c.left - 4, c.top - 2, c.width + 8, c.height + 4); }
   }
   const all = JSON.stringify(boxes); if (all !== told) { told = all; invoke('outline', { boxes }); }
 }
 function grab() { const on = down || onHim(at) || onCard(); if (on !== grabbed) { grabbed = on; invoke('grab', { on }); } }
 listen('pointer', async ({ payload }) => {
-  at = payload; const [x, y] = at, r = stage.getBoundingClientRect();
+  at = payload; outside = false; const [x, y] = at, r = stage.getBoundingClientRect();
   if (down && pet.held() && !moving && (x < 0 || y < -60 || x > r.width || y > r.height + 120)) { moving = true; await invoke('fit', { here: true }).finally(() => { moving = false; }); }
-  tell('pointermove', x, y); if (near(500)) calm = Math.min(calm, 30); grab(); card.hover(document.elementFromPoint(x, y));
+  tell('pointermove', x, y); if (near(500)) calm = Math.min(calm, 30); grab(); const over = document.elementFromPoint(x, y); card.hover(over); cookies.hover(over);
 });
 for (const type of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel']) {
   addEventListener(type, (e) => {
-    if (own.has(e) || card.has(e.target)) return;
+    if (own.has(e) || card.has(e.target) || cookies.has(e.target)) return;
     // A cancel does not say where.
-    e.stopImmediatePropagation(); if (type !== 'pointercancel') at = [e.clientX, e.clientY];
+    e.stopImmediatePropagation(); if (type !== 'pointercancel') { at = [e.clientX, e.clientY]; outside = false; }
     if (type === 'pointerdown' && e.button === 0 && !e.ctrlKey) { down = true; stage.setPointerCapture?.(e.pointerId); tell(type, ...at); }
     if (down && (type === 'pointerup' || type === 'pointercancel' || (type === 'pointermove' && !(e.buttons & 1)))) { down = false; tell('pointerup', ...at); if (!origin) localStorage.setItem('place', pet.now()); }
   }, true);
@@ -71,30 +81,53 @@ addEventListener('contextmenu', (e) => { e.preventDefault(); if (!card.has(e.tar
 // ---- Words ----
 /** Called after every picture. */
 function drawn() {
-  const text = talks ? pet.says() : '', k = innerWidth / stage.viewBox.baseVal.width, [mx, my, way] = pet.mouth(), x = mx * k, y = my * k;
+  if (quiet && pet.held()) { quiet = false; duck(); }
+  const text = talks && !hushed() ? pet.says() : '', k = innerWidth / stage.viewBox.baseVal.width, [mx, my, way] = pet.mouth(), x = mx * k, y = my * k;
   calm = down || pet.busy() ? 0 : calm + 1;
   if (grabbed || near(800 * k)) grab();
+  const r = around(), him = [Math.max(0, r.left), Math.max(0, r.top), Math.min(innerWidth, r.right), Math.min(innerHeight, r.bottom)];
+  cookies.update(!down && !outside && onHim(at), !down && !quiet && !chasing && !origin && pet.rests(), him, way === 'left' || way === 'right' ? y + 6 : 0);
   outline(performance.now());
   if (text !== said) { said = text; bubble.className = ''; if (text) { words.textContent = text; void bubble.offsetWidth; bubble.className = pet.asks() ? 'on asks' : 'on'; } }
   if (!text) return;
   const w = bubble.offsetWidth, h = bubble.offsetHeight, wish = way === 'left' ? x - w + 21 : way === 'right' ? x - 21 : x - w / 2, left = Math.max(4, Math.min(innerWidth - w - 4, wish)), top = Math.max(4, Math.min(innerHeight - h - 4, way === 'down' ? y + 10 : y - h - 10));
   bubble.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`; bubble.style.setProperty('--tip', `${Math.round(Math.max(21, Math.min(w - 21, x - left)))}px`); bubble.dataset.way = way === 'down' ? 'down' : 'up';
+  const b = cookies.box(); bubble.classList.toggle('under', cookies.on() && b.left < left + w && b.right > left && b.top < top + h && b.bottom > top);
 }
 
 // ---- Claude ----
 const read = watcher();
+/** The chats that are open now, with their names as they may be shown. */
+let chats = [];
 /** News comes at once. Lines about ordinary work come at most every 25 seconds, and once in 90 seconds while nothing changes. */
 listen('claude', ({ payload }) => {
-  const now = Date.now(), { state, must, news, line } = read(payload, now);
+  chats = payload.map((s) => ({ ...s, name: clean(s.name) })); const now = Date.now(), { state, must, news, line } = read(chats, now);
   elsewhere(payload); seek();
-  if (!follows) return;
+  if (!follows) { needed = false; needs = ''; duck(); return; }
+  if (news.some(([, , , asks]) => asks)) wanted = now + 14000;
+  needs = must; if (!must) known = ''; needed = must !== known || now < wanted; duck();
   pet.must(chasing ? '' : must); pet.work(state);
-  if (chasing) return;
+  if (chasing || (hushed() && !news.some(([, , , asks]) => asks))) return;
   if (news.length) { pet.talk(...news.at(-1)); spoke = now; return; }
   if (now - spoke < (state === topic ? 90000 : 25000)) return;
   if (line) pet.talk(line, 5); else if (now - spoke > 400000) pet.talk(LINES[Math.floor(Math.random() * LINES.length)], 4); else return;
   topic = state; spoke = now;
 });
+
+// ---- The buttons beside him ----
+/** Hidden, he says nothing, until Claude needs you or you click him. `from` is what he did before. */
+let quiet = false, needed = false, wanted = 0, from = '', needs = '', known = '';
+const hushed = () => quiet && !needed && asks.every((q) => q.known) && !origin, duck = () => pet.tuck(hushed());
+/** A click on him while he hides. The answer is true when he stays at the edge. */
+function found() { if (!quiet) return false; quiet = false; duck(); return !asks.length && from.startsWith('edge '); }
+/** Without an id it is a new chat. */
+async function openChat(id) { try { await invoke('open_chat', { id }); } catch (error) { pet.talk(String(error), 5); } }
+/** The chat that the arrow names. Another one can finish while you point at it. */
+let named = null;
+const cookies = makeButtons(document.querySelector('#buttons'), { new: () => openChat(null), reply: () => openChat(named.id), hide },
+  { new: () => 'New chat', reply: () => { named = latest(chats); return named && `Reply in ${named.name}`; }, hide: () => 'Hide' });
+/** You know what waits for you now, so only something new brings him out. */
+function hide() { from = pet.now(); quiet = true; known = needs; needed = false; wanted = 0; for (const q of asks) q.known = true; pet.talk('', 0); duck(); }
 
 // ---- Questions ----
 /** The questions that wait for you, oldest first. Claude Code shows each one too, and the first answer counts. */
@@ -116,7 +149,7 @@ function hear(raw) {
   // A question that comes while the page starts is told twice.
   if (asks.some((a) => a.id === raw.id)) return;
   let about = null; try { about = understand(raw); } catch (error) { console.error(error); }
-  if (about && follows) asks.push({ ...about, input: raw.input, since: performance.now(), seen: false, later: false, still: 0 }); else invoke('answer', { id: raw.id, out: null });
+  if (about && follows) asks.push({ ...about, name: about.folder, input: raw.input, since: performance.now(), seen: false, later: false, still: 0 }); else invoke('answer', { id: raw.id, out: null });
 }
 
 /** A session that waited and goes on was answered in Claude Code itself, so its card is old. So is a question whose session never waits: you were faster than the first look. */
@@ -143,8 +176,9 @@ async function travel(to) {
 /** `quick`: without the creeping. `keep`: the card is open and only needs another place, with everything you chose and typed. */
 async function hunt(q, quick = false, keep = false) {
   const { on, go } = order(), lost = () => { if (on()) letGo(); };
+  q.name = chats.find((s) => s.id === q.session)?.name || q.folder;
   chasing = q; bored = 0; pet.must(''); if (!origin) { origin = pet.spot(); invoke('leave'); }
-  if (!quick) { pet.talk(q.kind === 'permission' ? `${q.name} needs a yes!` : `${q.name} asks!`, 1.8, 1.8, true); if (!await go('notice') || !await go('stalk')) return lost(); }
+  if (!quick) { pet.talk(q.kind === 'permission' ? `${short(q.name)} needs a yes!` : `${short(q.name)} asks!`, 1.8, 1.8, true); if (!await go('notice') || !await go('stalk')) return lost(); }
   const way = keep ? [0, 0] : await invoke('away', { to: 'pointer' }); if (!on()) return;
   if (way[0] || way[1]) { if (!await go('leave', ...way)) return lost(); await travel('pointer'); if (!on()) return; pet.enter(...way); }
   const k = unit(), [head] = it.body.touch.standing, him = [(head[1] - head[0]) / k, it.body.tall / k], room = keep ? card.room() : card.prepare(q, { answer: (picks) => send(q, answer(q, picks)), allow: () => send(q, allow()), deny: () => send(q, deny()), later, more: waiting });
@@ -185,6 +219,7 @@ const tray = () => invoke('tray', { items: menu() });
 listen('menu', ({ payload }) => {
   const [what, value] = payload.split(' ');
   if (origin && ['call', 'feed', 'stick', 'play', 'follow'].includes(what)) letGo();
+  if (['call', 'feed', 'stick', 'play', 'link'].includes(what)) { quiet = false; duck(); }
   ({
     call: () => { pet.call(innerWidth / 2); place('ground'); }, feed: () => pet.feed(), stick: () => { pet.stick(value); place(`edge ${value}`); }, play: () => pet.play(value),
     follow: () => { follows = !follows; localStorage.setItem('follow', follows ? 'yes' : 'no'); if (!follows) { pet.work('idle'); pet.must(''); for (const q of asks) invoke('answer', { id: q.id, out: null }); asks = []; } },

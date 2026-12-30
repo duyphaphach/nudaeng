@@ -5,7 +5,7 @@
 const HIDDEN = /(\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]?(?:\u200d\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]?)*|[0-9#*]\ufe0f\u20e3)|(?![\n\t])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|(?! )\p{Zs}/gu;
 const plain = (text) => String(text ?? '').replaceAll('\r\n', '\n').replace(HIDDEN, (c, emoji) => emoji ?? `\\u{${c.codePointAt(0).toString(16)}}`);
 /** In a sentence a special space is only a space. */
-const words = (text) => plain(String(text ?? '').replace(/\p{Zs}/gu, ' '));
+export const words = (text) => plain(String(text ?? '').replace(/\p{Zs}/gu, ' '));
 const lines = (mark, text) => plain(text).split('\n').map((line) => `${mark} ${line}`).join('\n'), one = (what) => plain(typeof what === 'string' ? what : JSON.stringify(what)).replaceAll('\n', ' \\n ');
 /** What each tool is about to do, in words, the fields that say it, and how they look. */
 const RUN = ['run this command', ['command']], TOOLS = {
@@ -19,16 +19,16 @@ function permission(tool, about) {
   return { text: `May Claude ${does}${about.dangerouslyDisableSandbox ? ' outside the sandbox' : ''}?`, detail: look(about), rest: Object.entries(about).filter(([key]) => !main.includes(key)).map(([key, what]) => [one(key), one(what)]) };
 }
 
-/** Returns { id, session, name, kind, steps } or, for a permission, { ..., kind: 'permission', where, text, detail, rest }. Returns null for what only Claude Code itself can show, such as a plan. */
+/** Returns { id, session, folder, kind, steps } or, for a permission, { ..., kind: 'permission', where, text, detail, rest }. Returns null for what only Claude Code itself can show, such as a plan. */
 export function understand({ id, input }) {
-  const { session_id: session = '', cwd = '', tool_name: tool = '', tool_input: about = {} } = input ?? {}, name = words(cwd.replace(/[/\\]+$/, '').split(/[/\\]/).at(-1) || 'Claude');
+  const { session_id: session = '', cwd = '', tool_name: tool = '', tool_input: about = {} } = input ?? {}, folder = words(cwd.replace(/[/\\]+$/, '').split(/[/\\]/).at(-1) || 'Claude');
   if (tool === 'ExitPlanMode' || !tool) return null;
   if (tool === 'AskUserQuestion') {
     // `label` goes back to Claude, so it stays exactly as it came. `show` is what you see.
     const steps = (about.questions ?? []).map((q) => ({ head: words(q.header), text: words(q.question), many: q.multiSelect === true, more: (q.options ?? []).some((o) => o.preview), options: (q.options ?? []).map((o) => ({ label: String(o.label ?? ''), show: words(o.label), text: words(o.description) })) }));
-    return steps.length ? { id, session, name, kind: 'question', steps } : null;
+    return steps.length ? { id, session, folder, kind: 'question', steps } : null;
   }
-  return { id, session, name, kind: 'permission', where: one(cwd), ...permission(tool, about) };
+  return { id, session, folder, kind: 'permission', where: one(cwd), ...permission(tool, about) };
 }
 const say = (decision) => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } });
 /** `picks` has one entry for every question: the label, your own words, or a list of labels. */

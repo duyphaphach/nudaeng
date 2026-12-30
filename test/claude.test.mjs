@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { watcher } from '../claude.mjs';
+import { latest, short, watcher } from '../claude.mjs';
 
 const MINUTE = 60000, START = 1e12;
 const session = (more = {}) => ({ id: 'a', name: 'shop', status: 'idle', waitingFor: '', promptedAt: START, tool: '', toolAt: 0, helpers: 0, compactedAt: 0, failedAt: 0, failure: '', stoppedAt: 0, ...more });
@@ -53,4 +53,15 @@ test('a question in plain text at the end of an answer', () => {
   assert.equal(after([5, busy()], [10, session(said('May I delete it?'))], [19, busy({ promptedAt: START + 18500 })]).state, 'think', 'you replied');
   assert.equal(after([5, busy()], [10, session(said('Is it fast? Yes. ' + 'It takes two seconds on this computer. '.repeat(6)))]).state, 'done');
   assert.equal(after([5, busy()], [10, session(said('Run this:\n```sh\nls ?\n```'))]).state, 'done');
+});
+test('a long name of a chat', () => {
+  assert.equal(short('JANIO HELPER'), 'JANIO HELPER'); assert.equal(short('Shared memory across team Claude accounts'), 'Shared memory across team...'); assert.equal(short('x'.repeat(50)), `${'x'.repeat(27)}...`);
+  assert.equal(after([10, busy({ name: 'Shared memory across team Claude accounts' })], [20, session({ name: 'Shared memory across team Claude accounts' })]).news[0][0], 'Shared memory across team... is done!');
+});
+test('the chat you would reply to', () => {
+  const chat = (id, status, more = {}) => session({ id, status, editor: true, saidAt: 0, ...more }), id = (...all) => latest(all)?.id;
+  assert.equal(id(chat('old', 'idle', { saidAt: START + 1 }), chat('last', 'idle', { saidAt: START + 2 }), chat('work', 'busy', { promptedAt: START + 9 })), 'last');
+  assert.equal(id(chat('last', 'idle', { saidAt: START + 2 }), chat('waits', 'waiting')), 'waits'); assert.equal(id(chat('last', 'idle', { saidAt: START + 2 }), chat('dialog', 'waiting', { waitingFor: 'dialog open' })), 'last');
+  assert.equal(id(chat('one', 'busy'), chat('two', 'busy', { promptedAt: START + 5 })), 'two');
+  assert.equal(id(session({ id: 'terminal' })), undefined); assert.equal(id(), undefined);
 });

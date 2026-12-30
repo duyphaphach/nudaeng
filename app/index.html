@@ -3,7 +3,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none;-webkit-user-select:none}
 #stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #bubble{position:absolute;left:0;top:0;max-width:212px;width:max-content;opacity:0;pointer-events:none;transition:opacity .18s}
-#bubble.on{opacity:1}
+#bubble.on{opacity:1}#bubble.under{opacity:0}
 #bubble>div{position:relative;box-sizing:border-box;padding:6px 11px 7px;background:#fff;border:1.8px solid #120d08;border-radius:13px;font:600 13px/1.25 ui-rounded,"SF Pro Rounded","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:#120d08;transform-origin:var(--tip) calc(100% + 9px)}
 #bubble[data-way=down]>div{transform-origin:var(--tip) -9px}
 #bubble.on>div{animation:pop .32s cubic-bezier(.3,1.6,.5,1)}
@@ -20,7 +20,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-selec
 #card .paw{display:block;flex:none;width:16px;height:15px;background:currentColor;clip-path:path("M.7 6.8a1.9 2.3 0 1 0 3.8 0a1.9 2.3 0 1 0 -3.8 0ZM4.1 2.9a1.9 2.5 0 1 0 3.8 0a1.9 2.5 0 1 0 -3.8 0ZM8.3 2.9a1.9 2.5 0 1 0 3.8 0a1.9 2.5 0 1 0 -3.8 0ZM11.7 6.8a1.9 2.3 0 1 0 3.8 0a1.9 2.3 0 1 0 -3.8 0ZM8.1 7C10.6 7 13 10 12.6 12.3C12.2 14.5 10 14 8.1 14S4 14.5 3.6 12.3C3.2 10 5.6 7 8.1 7Z")}
 #card header{display:flex;gap:7px;align-items:center;font-size:11.5px;color:#6b5f52;white-space:nowrap}
 #card header b{display:flex;gap:5px;align-items:center;min-width:0;padding:2px 9px 2px 7px;background:#ffe2ae;border-radius:99px;color:#120d08;font-weight:700}#card header b .paw{margin:0 -1px 0 -2px;transform:scale(.82);color:#b0742c}
-#card header span{overflow:hidden;text-overflow:ellipsis}#card header>span{flex:1}#card header em{font-style:normal}
+#card header b{max-width:66%;box-sizing:border-box}#card header span{overflow:hidden;text-overflow:ellipsis}#card header>span{flex:1}#card header em{font-style:normal}
 #card .text{margin:7px 2px 10px;font-size:14.5px;font-weight:700;line-height:1.3;color:#c4342c;max-height:clamp(110px,100vh - 640px,240px);overflow-y:auto;overflow-wrap:anywhere;white-space:pre-line}
 #card .list{display:grid;gap:7px;max-height:clamp(236px,100vh - 420px,400px);overflow-y:auto}
 #card .cut{-webkit-mask:linear-gradient(#000 calc(100% - 34px),#0003);mask:linear-gradient(#000 calc(100% - 34px),#0003)}
@@ -42,9 +42,17 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-selec
 #card pre{margin:0;padding:9px 11px;background:#fff7e8;border-radius:14px;font:500 11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 #card h2{margin:8px 2px 2px;font-size:11.5px;font-weight:700}#card .rest{margin:0 2px;font-size:11.5px;color:#6b5f52;overflow-wrap:anywhere}#card .rest b{font-weight:650;color:#4d4236}
 #card .where{margin:0 2px 9px;font-size:11.5px;color:#6b5f52;overflow-wrap:anywhere;max-height:48px;overflow-y:auto}
-#card .row{display:flex;gap:7px}#card .row button{flex:1;text-align:center;font-weight:680;white-space:nowrap}
+#card header+.where{margin:6px 2px -2px}#card .row{display:flex;gap:7px}#card .row button{flex:1;text-align:center;font-weight:680;white-space:nowrap}
 #card footer{display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:9px;border-top:1.6px dashed #eadfce}#card footer small{flex:1;font-size:11.5px;color:#6b5f52}
+#buttons{position:absolute;left:0;top:0;display:grid;gap:5px;visibility:hidden;pointer-events:none;font:650 12.5px/1 ui-rounded,"SF Pro Rounded","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:#120d08}
+#buttons.on{visibility:visible;pointer-events:auto;transition:transform .22s}
+#buttons button{display:grid;place-items:center;width:30px;height:30px;margin:0;padding:0;background:#ffe2ae;border:1.8px solid #120d08;border-radius:52% 48% 49% 51%/49% 52% 48% 51%;color:inherit;cursor:pointer}
+#buttons button:nth-child(2){margin-left:-5px;margin-right:5px;border-radius:48% 52% 52% 48%/52% 48% 51% 49%}#buttons[data-way=right] button:nth-child(2){margin-left:5px;margin-right:-5px}#buttons button[hidden]{display:none}
+#buttons.on button{animation:plop .26s cubic-bezier(.3,1.8,.5,1) backwards}#buttons.on button:nth-child(2){animation-delay:35ms}#buttons.on button:nth-child(3){animation-delay:70ms}
+#buttons .hot{background:#ffc04a}#buttons button:active{translate:0 1px}
+#buttons svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#buttons b{position:absolute;right:calc(100% + 9px);translate:0 -50%;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 10px 6px;background:#fff;border:1.8px solid #120d08;border-radius:12px;pointer-events:none}#buttons[data-way=right] b{right:auto;left:calc(100% + 9px)}#buttons b:empty{display:none}
 #card .link{padding:5px 16px;font-size:13px;font-weight:650;border-radius:99px}
 </style>
-<svg id="stage"></svg><div id="bubble"><div><span></span><i></i></div></div><div id="card" role="dialog" aria-label="Claude asks"><div></div></div><p id="hint" hidden></p><div id="states" hidden></div>
+<svg id="stage"></svg><div id="bubble"><div><span></span><i></i></div></div><div id="card" role="dialog" aria-label="Claude asks"><div></div></div><div id="buttons"></div><p id="hint" hidden></p><div id="states" hidden></div>
 <script src="host.js"></script></html>

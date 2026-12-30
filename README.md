@@ -30,14 +30,28 @@ Right-click him, or click his face in the menu bar or the taskbar corner, for hi
 
 On Linux he needs an Intel or AMD computer (x86-64) and a desktop with a compositor, which GNOME, KDE and Xfce have. GNOME shows his face in the bar only with the AppIndicator extension, which Ubuntu has. Right-click him instead when it is missing. Without a graphics card, for example in a virtual machine, he needs half a processor core on Ubuntu 22.04 and Debian 12, and about a tenth on newer systems.
 
+## His buttons
+
+Rest the pointer on him, and three cookies show beside him:
+
+| Button | What it does |
+| --- | --- |
+| Pencil | Opens a new chat with Claude in VS Code, in the window you used last |
+| Arrow | Opens the chat that waits for you, or the one that finished last, so that you can reply. Its name shows when you point at the arrow |
+| Down | He hides at the edge and says nothing. He looks out again when Claude needs you, or when you click him |
+
+The first two need VS Code with the Claude extension. The first time, VS Code asks if the extension may open the link. You write the reply in the chat itself, because Claude Code does not treat text from another program as yours. The arrow is not there when all your chats run in a terminal or in the desktop app.
+
 ## How he knows what Claude does
 
 He only reads the files that Claude Code itself keeps in its folder, `~/.claude` or `CLAUDE_CONFIG_DIR`. There is nothing to set up for this, and nothing leaves your computer.
 
 | What | Where |
 | --- | --- |
-| Which sessions work, wait for you, or are idle | `sessions/<process>.json` |
+| Which sessions work, wait for you, or are idle, and their names | `sessions/<process>.json` |
 | The last tool, helpers, errors, interruptions and compaction | `projects/<project>/<session>.jsonl` |
+
+When you click the arrow, he also reads which windows VS Code has open, in `User/globalStorage/storage.json` in its settings folder, so that the chat opens in its own window.
 
 He needs a recent Claude Code that writes a `status` for every session. These files are not an official interface, so a later version of Claude Code can change them. On Windows he does not see sessions that run inside WSL.
 
@@ -109,9 +123,11 @@ Add `-- --model=oat` to use another model for once. To change it for good, chang
 | `draw.mjs` | Tools for time, bending paths and outlines, for models drawn by code |
 | `app/host.mjs`, `app/index.html` | The page inside the app: pointer, speech bubble, menu, and the hunt for your answers |
 | `app/ask.mjs`, `app/card.mjs` | What a question from Claude means, where the card goes, and the card |
+| `app/buttons.mjs` | The three buttons beside him |
 | `app/src/main.rs` | The window, the pointer and the menu of the system |
 | `app/src/claude.rs` | Reads Claude's sessions |
 | `app/src/ask.rs`, `app/src/link.rs` | Carries questions and answers, and adds the entry to Claude's settings |
+| `app/src/editor.rs` | Opens a chat in VS Code, in the right window |
 | `app/src/system.rs` | What macOS, Windows and Linux do in different ways |
 | `tools/` | The commands |
 | `test/` | The tests, with two that play with him on a real desktop: `desktop.ps1` on Windows and `desktop.mjs` on Linux |

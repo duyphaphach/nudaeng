@@ -14,6 +14,8 @@ use std::time::{Duration, SystemTime};
 pub struct Session {
     id: String,
     name: String,
+    /// It runs in VS Code, so a link can open it.
+    editor: bool,
     status: String,
     waiting_for: String,
     prompted_at: i64,
@@ -50,6 +52,15 @@ const SAID: usize = 700;
 /// Where Claude Code keeps its files.
 pub fn folder(home: PathBuf) -> PathBuf { std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".claude")) }
 
+/// What Claude Code calls itself in VS Code.
+const EDITOR: &str = "claude-vscode";
+/// The folder of a chat that runs in VS Code now.
+pub fn place(folder: &Path, id: &str) -> Option<PathBuf> {
+    if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { return None }
+    list(&folder.join("sessions")).filter(|f| f.extension().is_some_and(|e| e == "json")).filter_map(|f| serde_json::from_slice::<Value>(&fs::read(f).ok()?).ok())
+        .find(|about| about["sessionId"] == id && about["entrypoint"] == EDITOR && about["pid"].as_u64().is_some_and(|p| alive(p as u32)))?["cwd"].as_str().map(PathBuf::from)
+}
+
 impl Claude {
     pub fn new(folder: PathBuf) -> Self { Self { folder, transcripts: HashMap::new() } }
 
@@ -63,8 +74,10 @@ impl Claude {
             transcript.follow(&self.folder, id);
             let helpers = if status == "idle" { 0 } else { transcript.helpers() };
             // Both kinds of slash, because a Windows path uses the other one.
-            let name = about["cwd"].as_str().and_then(|c| c.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next()).filter(|n| !n.is_empty()).unwrap_or("Claude");
-            found.push(Session { id: id.into(), name: name.into(), status: status.into(), waiting_for: about["waitingFor"].as_str().unwrap_or_default().into(), prompted_at: about["promptedAt"].as_i64().unwrap_or(0), helpers, seen: transcript.seen.clone() });
+            let folder = about["cwd"].as_str().and_then(|c| c.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next()).filter(|n| !n.is_empty()).unwrap_or("Claude");
+            // A derived name is only the folder with a number.
+            let name = about["name"].as_str().map(str::trim).filter(|n| !n.is_empty() && about["nameSource"] != "derived").unwrap_or(folder);
+            found.push(Session { id: id.into(), name: name.into(), editor: about["entrypoint"] == EDITOR, status: status.into(), waiting_for: about["waitingFor"].as_str().unwrap_or_default().into(), prompted_at: about["promptedAt"].as_i64().unwrap_or(0), helpers, seen: transcript.seen.clone() });
         }
         self.transcripts.retain(|id, _| found.iter().any(|s| &s.id == id));
         found
@@ -183,6 +196,16 @@ mod tests {
         let found = claude.sessions();
         assert_eq!(found.len(), 1, "a process that is gone does not count");
         assert_eq!((found[0].name.as_str(), found[0].helpers, found[0].seen.tool.as_str(), found[0].seen.tool_at), ("my-app", 1, "Grep", 1000));
+
+        assert!(!found[0].editor && place(&claude.folder, "abc").is_none(), "a terminal has no link");
+
+        // Claude Code names a chat after a while.
+        let named = |source: &str| fs::write(sessions.join(format!("{}.json", std::process::id())), serde_json::json!({ "pid": std::process::id(), "sessionId": "abc", "cwd": "/work/my-app", "status": "idle", "entrypoint": "claude-vscode", "name": "Fix the cart", "nameSource": source }).to_string()).unwrap();
+        named("auto");
+        assert_eq!((claude.sessions()[0].name.as_str(), claude.sessions()[0].editor), ("Fix the cart", true));
+        assert_eq!((place(&claude.folder, "abc"), place(&claude.folder, "abc&prompt=x"), place(&claude.folder, "gone")), (Some("/work/my-app".into()), None, None));
+        named("derived");
+        assert_eq!(claude.sessions()[0].name, "my-app");
 
         // The half line is finished later, and an error follows.
         let more = line(serde_json::json!({ "type": "assistant", "timestamp": "1970-01-01T00:00:03.000Z", "isApiErrorMessage": true, "error": "rate_limit", "message": { "content": [] } }));

@@ -3,6 +3,7 @@
 
 mod ask;
 mod claude;
+mod editor;
 mod link;
 mod system;
 
@@ -159,7 +160,7 @@ fn main() {
     app
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .manage(Place(Mutex::new((0.0, 0.0, 0.0, 0.0)))).manage(Grabbed(AtomicBool::new(false))).manage(Home(Mutex::new(None))).manage(ask::Asks::default())
-        .invoke_handler(tauri::generate_handler![grab, outline, fit, popup, tray, ready, leave, away, travel, idle, keys, ask::asked, ask::answer, link::link, link::linked])
+        .invoke_handler(tauri::generate_handler![grab, outline, fit, popup, tray, ready, leave, away, travel, idle, keys, ask::asked, ask::answer, editor::open_chat, link::link, link::linked])
         .on_menu_event(|app, event| match event.id().as_ref() { "quit" => app.exit(0), id => { let _ = app.emit("menu", id); } })
         .setup(|app| {
             #[cfg(target_os = "macos")]

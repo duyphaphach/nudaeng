@@ -21,6 +21,8 @@ let act = 'idle', stride = 'walk', grip = 'held', shown = 'idle', change = Infin
 let goal = null, steps = 0, pace = 1, face = 1, called = -9;
 /** Holding an edge: which edge of the window, whether he is there yet, and how far he leans out. Shaking: the last turns of the hand, and when he got dizzy. */
 let side = 'right', atEdge = false, out = 0, wear = null, shakes = [], woozy = -9;
+/** Hidden: only a bit of him shows at the edge. `gone` is how far he went, from 0 to 1. */
+let tucked = false, gone = 0;
 const dog = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0, squash: 0, push: 0, belly: 0 }, look = [0, 0], bits = [];
 const pointer = { x: 0, y: 0, vx: 0, vy: 0, here: false, moved: -9 };
 /** A trip is one part of a hunt. He does only this until it ends, and `done` says if he got there. `pose` is the picture it wants: a state and a time in its loop. */
@@ -36,6 +38,7 @@ function resize() {
   stage.setAttribute('viewBox', `0 0 ${width} ${tall}`);
   dog.x = dog.x ? dog.x * width / before : PET.desk ? width - 420 : width / 2 + 10;
   if (mode === 'ground') dog.y = floor;
+  if (state === 'peek' && goal !== null) goal = beyond();
 }
 const plate = () => [Math.min(width - 95, width / 2 + 340), floor + 6];
 
@@ -60,8 +63,10 @@ let words = { text: '', ends: 0, asks: false }, must = '', chuckled = -99;
 /** `short` is how long he says it when a joke waits. `asks`: it is a question for you, so the app shows it in color. */
 const talk = (text, seconds = 2.5, short = seconds, asks = false) => { words = { text, asks, ends: clock + (joke ? short : seconds) }; };
 const one = (...lines) => lines[Math.floor(Math.random() * lines.length)];
+/** How far he goes when he hides. A model that does not say it goes a bit more than half the way to where his bubble points. */
+const deep = () => { const { line, mouth, hide } = HOLDS[side], [x, y] = mouth(0.1); return hide ?? 0.58 * Math.max(0, { left: x - line, right: line - x, top: y - line, bottom: line - y }[side]); };
 /** Where the corner of the drawing goes while he holds an edge, so that its line for that edge lies on the edge. */
-const corner = () => ({ left: [-HOLDS.left.line, dog.y - FEET], right: [width - HOLDS.right.line, dog.y - FEET], top: [dog.x - 200, -HOLDS.top.line], bottom: [dog.x - 200, floor + FLOOR_ROOM - HOLDS.bottom.line] })[side];
+const corner = (far = gone && gone * deep()) => ({ left: [-HOLDS.left.line - far, dog.y - FEET], right: [width - HOLDS.right.line + far, dog.y - FEET], top: [dog.x - 200, -HOLDS.top.line - far], bottom: [dog.x - 200, floor + FLOOR_ROOM - HOLDS.bottom.line + far] })[side];
 /** Where his bubble points, in units of the window, and on which side of him it goes. */
 function mouth() {
   if (state === 'peek' && atEdge && mode === 'ground') { const [x, y] = HOLDS[side].mouth(out), [left, top] = corner(); return [left + x, top + y, { left: 'right', right: 'left', top: 'down', bottom: 'up' }[side]]; }
@@ -79,13 +84,15 @@ function dressUp(news = true) {
 /** Changes what he does. `until` and `then` make it a visit that ends by itself. */
 function play(name, { from = 0, until = Infinity, then = name, as = name === 'idle' ? name : pickAct(name) } = {}) {
   if (state === 'peek' && atEdge) leaveEdge();
-  atEdge = false; out = 0;
+  atEdge = false; out = gone = 0;
   state = name; act = as; change = stay(name); quip(act, linesOf(act)); began = clock - from; ends = clock + until - from; next = then; dog.push -= 1.1; dozing = false; goal = null;
-  if (name === 'peek') { side = dog.x < width / 2 ? 'left' : 'right'; goal = side === 'left' ? -140 : width + 140; pace = 1.8; }
+  if (name === 'peek') { side = dog.x < width / 2 ? 'left' : 'right'; goal = beyond(); pace = 1.8; }
   else if (!['idle', 'walk', 'carry'].includes(name)) face = 1;
   hint.textContent = advice();
   for (const b of menu.children) b.setAttribute('aria-pressed', String(b.dataset.state === (ends === Infinity ? name : then)));
 }
+/** Where he walks to, to hold that side. */
+const beyond = () => (side === 'left' ? -140 : width + 140);
 /** The edge under the pointer, if any. */
 const edgeAt = () => (pointer.x < (PET.reach ?? 70) ? 'left' : pointer.x > width - (PET.reach ?? 70) ? 'right' : pointer.y < (PET.reach ?? 60) ? 'top' : pointer.y > floor + FLOOR_ROOM - (PET.reach ?? 48) ? 'bottom' : null);
 function hold(edge, y = pointer.y + 230) {
@@ -114,7 +121,7 @@ const own = () => { const x = pointer.x - dog.x + SCRUFF[0]; return [face > 0 ? 
 const free = () => !onHunt() && mode === 'ground' && ends === Infinity && petted < 0.35;
 function walkTo(x, speed = 1.25) { if (state === 'idle') act = 'idle'; if (goal === null && state !== 'carry') { stride = pickAct('walk'); quip(stride, linesOf(stride)); } goal = Math.max(150, Math.min(width - 150, x)); pace = speed; }
 function touched() {
-  if (state === 'peek') return null;
+  if (state === 'peek' && atEdge) return null;
   const [x, y] = own(), within = (l, r, t, b) => x > l && x < r && y > t && y < b;
   const [head, body] = TOUCH[shown] ?? TOUCH.standing;
   return within(...head) ? 'head' : within(...body) ? 'body' : null;
@@ -131,7 +138,7 @@ function follow(e) {
 }
 function poke(where) {
   if (PET.poked?.()) return;
-  if (where === 'edge') { play(work); return; }
+  if (where === 'edge' || state === 'peek') { play(work); return; }
   if (asleep()) { wake(); talk(one('I was not asleep.', 'Huh? What?')); return; }
   talk(where === 'head' ? one('Hey!', 'Boop.') : one('That tickles.', 'My belly!', 'Hey!'), 1.8);
   dog.push -= where === 'head' ? 2.4 : 1.8; headTurn += (own()[0] < MIRROR ? 1 : -1) * 9; startled = clock;
@@ -146,7 +153,7 @@ function feed() {
 }
 stage.addEventListener('pointerdown', (e) => {
   follow(e); e.preventDefault();
-  if (state === 'peek' && atEdge && edgeGap() < (side === 'top' ? 200 : 110 + 190 * out)) press = { x: pointer.x, y: pointer.y, where: 'edge', touch: e.pointerType === 'touch' };
+  if (state === 'peek' && atEdge && (tucked || edgeGap() < (side === 'top' ? 200 : 110 + 190 * out))) press = { x: pointer.x, y: pointer.y, where: 'edge', touch: e.pointerType === 'touch' };
   else if (onPlate() && !swatting()) carried = true;
   else if (swatting()) { if (clock - swing > 0.75) swing = clock; }
   else if (touched()) press = { x: pointer.x, y: pointer.y, where: touched(), touch: e.pointerType === 'touch' };
@@ -198,7 +205,7 @@ function move(dt) {
     if (carried && ['idle', 'walk', 'hungry', 'eat', 'question', 'done', 'read', 'carry', 'peek'].includes(state) && mouthGap() > 230) { if (state !== 'idle' && state !== 'walk') play('idle'); walkTo(pointer.x - Math.sign(gap) * 60, 2); }
     else if (state === 'idle' && goal === null) {
       if (!PET.desk && pointer.here && away && rested > 0.7 && called < pointer.moved) { called = clock; walkTo(pointer.x - Math.sign(gap) * 230); }
-      else if (PET.desk ? Math.random() < 0.03 * dt : clock - lastTouch > 6 && Math.random() < 0.25 * dt) {
+      else if (PET.desk ? !PET.still?.() && Math.random() < 0.03 * dt : clock - lastTouch > 6 && Math.random() < 0.25 * dt) {
         const what = Math.random(), funny = Object.keys(model.acts?.idle ?? {}).length > 1;
         if (what < (funny ? 0.45 : 0.65)) walkTo(PET.desk ? dog.x + (Math.random() - 0.5) * 2400 : 150 + Math.random() * (width - 300), 0.9);
         else if (!funny || what > 0.8) play('read', { until: 9.6, then: 'idle' });
@@ -211,7 +218,8 @@ function move(dt) {
       else { face = Math.sign(left); dog.x += face * step; steps += pace * dt; }
     }
   }
-  if (state === 'peek' && atEdge) out = ease(out, (PET.desk && ['question', 'done', 'error'].includes(work)) || pointer.here && clock - pointer.moved < 8 && edgeGap() < 430 ? 1 : 0.1, 5, dt);
+  if (state === 'peek' && atEdge) gone = ease(gone, tucked ? 1 : 0, 7, dt);
+  if (state === 'peek' && atEdge) out = ease(out, tucked ? 0.1 : PET.still?.() || (PET.desk && ['question', 'done', 'error'].includes(work)) || pointer.here && clock - pointer.moved < 8 && edgeGap() < 430 ? 1 : 0.1, 5, dt);
   if (clock >= ends) { const fed = state === 'eat', slept = dozing; play(next); dozing = slept && next === 'sleep'; if (fed) { hop(760); hearts(5); } }
   // In a long state he does another act now and then, at the end of a loop. Doing nothing is the rest between two acts.
   if (clock > change && ends === Infinity && (mode === 'ground' || mode === 'perch') && !trip) {
@@ -346,9 +354,13 @@ return {
   work(name) {
     if (name === work) return;
     work = name; if (state === 'peek' && atEdge) dressUp();
-    if (mode === 'held' || (state === 'peek' && atEdge) || onHunt()) return;
+    if (mode === 'held' || (state === 'peek' && (atEdge || tucked)) || onHunt()) return;
     if (ends < Infinity && ['eat', 'error', 'dizzy'].includes(state)) next = name; else play(name);
   },
+  /** Hides him at an edge, or lets him look out again. From the floor he first walks to the nearest side. */
+  tuck(on) { if (on === tucked) return; tucked = on; if (on && state !== 'peek') play('peek'); },
+  /** He stands or holds an edge, and goes nowhere. */
+  rests: () => mode === 'ground' && goal === null && !onHunt() && !carried,
   stick(edge) { halt(); if (edge === 'left' || edge === 'right') pointer.y = floor - 230; hold(edge); },
   feed() { halt(); if (state === 'peek') play('idle'); feed(); },
   call(x) { halt(); if (state !== 'idle') play('idle'); const to = x * width / stage.getBoundingClientRect().width; walkTo(to, Math.max(1.6, Math.min(4, Math.abs(to - dog.x) / SPEED / 4))); },
@@ -357,7 +369,7 @@ return {
   held: () => mode === 'held',
   /** The picture he shows: a state, or one of its acts. At an edge it is what he wears. */
   shows: () => (state === 'peek' && atEdge ? wear : shown),
-  busy: () => mode !== 'ground' || goal !== null || petted > 0 || clock - startled < 1 || bits.length > 0 || Math.abs(dog.angle) > 0.5 || Math.abs(dog.squash) > 0.004 || (state === 'idle' && act !== 'idle') || (state === 'peek' && atEdge ? out > 0.12 && out < 0.98 || out > 0.5 && side !== 'top' : !['idle', 'sleep', 'read', 'long-work', 'think', 'work'].includes(state)),
+  busy: () => mode !== 'ground' || (gone > 0.01 && gone < 0.99) || goal !== null || petted > 0 || clock - startled < 1 || bits.length > 0 || Math.abs(dog.angle) > 0.5 || Math.abs(dog.squash) > 0.004 || (state === 'idle' && act !== 'idle') || (state === 'peek' && atEdge ? out > 0.12 && out < 0.98 || out > 0.5 && side !== 'top' : !['idle', 'sleep', 'read', 'long-work', 'think', 'work'].includes(state)),
   now: () => (mode === 'held' ? 'held' : mode === 'perch' ? 'perch' : onHunt() ? 'hunt' : state === 'peek' && atEdge ? `edge ${side}` : state),
 };
 }

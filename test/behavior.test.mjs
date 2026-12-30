@@ -84,3 +84,11 @@ for (const way of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
 }
 test('you can pick him up in the middle of a hunt', async () => { drag([900, 400]); send('pointermove', [300, 300]); const hunting = trip(2, 'stalk'); await null; run(0.5); drag([700, 400]); assert.equal(await hunting, false); assert.equal(pet.now(), 'idle'); });
 test('a menu command ends a hunt', async () => { assert.ok(await trip(4, 'pounce', ...units(500, 400), 1)); pet.play('read'); run(3); assert.equal(pet.now(), 'read'); near(feet(), [500, H - 4], 30); pet.play('idle'); });
+test('hides at an edge while Claude works, and looks out again', () => {
+  drag([W - 4, 400]); run(3); const [x] = feet(); pet.tuck(true); run(3); const [hidden] = feet(); assert.ok(hidden > x + 15, `he went ${hidden - x} pixels`);
+  for (const state of ['work', 'done', 'question', 'idle']) { pet.work(state); run(2); assert.equal(pet.now(), 'edge right'); assert.ok(Math.abs(feet()[0] - hidden) < 12, state); }
+  pet.tuck(false); run(3); assert.ok(Math.abs(feet()[0] - x) < 12); assert.ok(pet.rests());
+});
+test('hides from the floor at the nearest side, also when the work changes on his way', () => {
+  drag([300, 400]); pet.tuck(true); run(0.5); assert.ok(!pet.rests()); pet.work('work'); run(12); assert.equal(pet.now(), 'edge left'); pet.tuck(false); pet.work('idle'); pet.play('idle'); run(3); assert.equal(pet.now(), 'idle');
+});

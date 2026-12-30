@@ -33,7 +33,7 @@ export function card(root, { keys }) {
     field.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter' && !send.disabled) finish(); if (e.key === 'Escape' || (e.key === 'Enter' && over)) field.blur(); });
     send.textContent = many && step + 1 >= about.steps.length ? 'Send' : many ? 'Next' : 'Send'; box.addEventListener('scroll', ready); update = ready; requestAnimationFrame(ready);
     const own = make('div', 'own'); own.append(field, send); list.addEventListener('scroll', () => ended(list)); requestAnimationFrame(() => ended(list));
-    return [title(head, about.steps.length > 1 ? `${step + 1} of ${about.steps.length}` : ''), box, list, own, bottom];
+    return [title(head, about.steps.length > 1 ? `${step + 1} of ${about.steps.length}` : ''), ...place(about.name === about.folder ? '' : about.folder), box, list, own, bottom];
   }
   function permission({ text, detail, rest, where }) {
     const box = make('div', 'all'), yes = button('yes', () => done.allow()), no = button('no', () => done.deny()), row = make('div', 'row');
@@ -42,8 +42,9 @@ export function card(root, { keys }) {
     yes.disabled = true; yes.textContent = 'Allow once'; box.append(make('pre', '', detail)); if (rest.length) box.append(make('h2', '', 'Other settings'));
     for (const [name, value] of rest) { const line = make('p', 'rest'); line.append(make('b', '', name), ' ', make('bdi', '', value)); box.append(line); }
     box.tabIndex = 0; box.addEventListener('scroll', read); no.textContent = 'Deny'; row.append(no, yes); requestAnimationFrame(read);
-    const place = make('p', 'where'); place.append('in ', make('bdi', '', where)); return [title('Permission'), make('p', 'text', text), box, ...(where ? [place] : []), row, foot(waiting())];
+    return [title('Permission'), make('p', 'text', text), box, ...place(where), row, foot(waiting())];
   }
+  const place = (where) => { if (!where) return []; const p = make('p', 'where'); p.append('in ', make('bdi', '', where)); return [p]; };
   const title = (head, count) => { const h = make('header'), name = make('b'); name.append(make('i', 'paw'), make('span', '', about.name)); h.append(name, make('span', '', head)); if (count) h.append(make('em', '', count)); return h; };
   const waiting = () => (done.more() ? `${done.more()} more waiting` : '');
   function foot(note) {
