@@ -39,7 +39,8 @@ async function shot(name) {
 }
 /** He tells a joke now and then. This looks again until there is no bubble, also none that just fades. */
 async function find(name) { let him; for (let i = 0; i < 20; i++) { ({ him } = await shot(name)); if (him && him.white < 80) { await sleep(0.5); ({ him } = await shot(name)); if (him && him.white < 80) break; } await sleep(1); } return him; }
-async function card(name) { for (let i = 0; i < 12; i++) { await sleep(2); const { card } = await shot(name); if (card) { await sleep(1); return card; } } return null; }
+/** The first picture can show the card while it still unfolds, so a second one tells where it is. */
+async function card(name) { for (let i = 0; i < 12; i++) { await sleep(2); if ((await shot(name)).card) { await sleep(1); return (await shot(name)).card; } } return null; }
 
 // A session of this very process, so that he has something to follow.
 const claude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), file = join(claude, 'sessions', `${process.pid}.json`); for (const folder of ['sessions', 'projects/demo']) mkdirSync(join(claude, folder), { recursive: true });

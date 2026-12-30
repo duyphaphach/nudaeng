@@ -71,8 +71,8 @@ function Ask {
   $copy.StandardInput.Write('{"session_id":"demo","cwd":"C:\\work\\demo-shop","hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Tea or coffee?","header":"Drink","multiSelect":false,"options":[{"label":"Tea","description":""},{"label":"Coffee","description":""}]}]}}'); $copy.StandardInput.Close(); $copy
 }
 function Answer($copy) { if (-not $copy.WaitForExit(5000)) { $copy.Kill(); return 'no answer' }; $text = $copy.StandardOutput.ReadToEnd(); if ($text) { ($text | ConvertFrom-Json).hookSpecificOutput.decision.updatedInput.answers.'Tea or coffee?' } else { 'nothing' } }
-# How long he needs depends on the machine, so this looks until the card is there.
-function Wait-Card($name) { for ($i = 0; $i -lt 12; $i++) { Start-Sleep 2; $e = Card $name; if ($e) { Start-Sleep 1; return $e } } }
+# How long he needs depends on the machine, so this looks until the card is there. The first picture can show it while it still unfolds, so a second one tells where it is.
+function Wait-Card($name) { for ($i = 0; $i -lt 12; $i++) { Start-Sleep 2; $e = Card $name; if ($e) { Start-Sleep 1; return Card $name } } }
 # Somebody who works without a pause: the pointer never rests.
 function Work($seconds) { for ($i = 0; $i -lt $seconds * 10; $i++) { [Win]::mouse_event(1, $(if ($i % 2) { 4294967293 } else { 3 }), 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 } }
 function Click($x, $y) { Point $x $y; Start-Sleep -Milliseconds 400; Down; Up }
