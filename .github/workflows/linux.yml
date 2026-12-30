@@ -1,0 +1,31 @@
+name: linux
+on: { push: { branches: [linux] } }
+permissions: { contents: read }
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: app, cache-on-failure: true }
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev xvfb xdotool xfwm4 imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0
+      - run: npm ci
+      - run: npm run build -- --bundles deb,rpm,appimage
+      - run: ls -la app/target/release/bundle/*/*.{deb,rpm,AppImage}; dpkg -I app/target/release/bundle/deb/*.deb; dpkg -c app/target/release/bundle/deb/*.deb
+      - run: TAURI_CONFIG="$(cat gen/*/tauri.json)" cargo test --release
+        working-directory: app
+      - name: Desktop
+        timeout-minutes: 8
+        run: |
+          sudo apt-get install -y ./app/target/release/bundle/deb/*.deb
+          cat > /tmp/run.sh <<'S'
+          xfwm4 --compositor=on > /tmp/wm.log 2>&1 &
+          sleep 3; node test/desktop.mjs /usr/bin/nudaeng io.github.nudaeng; code=$?; tail -5 /tmp/wm.log; exit $code
+          S
+          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session bash /tmp/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: linux, path: "app/target/release/bundle/*/*.deb\napp/target/release/bundle/*/*.rpm\napp/target/release/bundle/*/*.AppImage\nscreens/*" }

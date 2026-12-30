@@ -93,9 +93,9 @@ fn travel(window: WebviewWindow, to: String) -> Option<(f64, f64)> {
     let (at, place, scale) = (cursor(app, pointer_unit(app))?, *window.state::<Place>().0.lock().unwrap(), if MAC { 1.0 } else { window.scale_factor().unwrap_or(1.0) });
     Some(((at.0 - place.0) / scale, (at.1 - place.1) / scale))
 }
-/// Seconds since you last touched the keyboard or the pointer.
+/// Seconds since you last touched the keyboard or the pointer. Nothing when the system does not tell.
 #[tauri::command]
-fn idle() -> f64 { system::idle() }
+fn idle() -> Option<f64> { system::idle() }
 /// Gives this window the keyboard while you type an answer, and gives it back.
 #[tauri::command]
 fn keys(window: WebviewWindow, on: bool) -> tauri::Result<()> { system::keys(&window, on) }
@@ -121,20 +121,25 @@ fn menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
 
 /// While the pointer is on him, clicks go to him. Otherwise they go to the window behind.
 #[tauri::command]
-fn grab(window: WebviewWindow, state: State<Grabbed>, on: bool) -> tauri::Result<()> { state.0.store(on, Relaxed); window.set_ignore_cursor_events(!on) }
+fn grab(window: WebviewWindow, state: State<Grabbed>, on: bool) -> tauri::Result<()> { state.0.store(on, Relaxed); system::grab(&window, on) }
+/// Where he and his card are, as boxes of [left, top, width, height]. Only a page that `ready` told to do it calls this.
+#[tauri::command]
+fn outline(window: WebviewWindow, boxes: Vec<[i32; 4]>) -> tauri::Result<()> { system::outline(&window, boxes) }
 #[tauri::command]
 fn fit(window: WebviewWindow, here: bool) { cover(&window, here); }
 #[tauri::command]
 fn popup(app: AppHandle, window: WebviewWindow, items: Vec<Line>) -> tauri::Result<()> { menu(&app, &items)?.popup(window.as_ref().window()) }
 #[tauri::command]
 fn tray(app: AppHandle, items: Vec<Line>) -> tauri::Result<()> { app.tray_by_id("tray").map_or(Ok(()), |t| t.set_menu(Some(menu(&app, &items)?))) }
+/// The page is there. The answer is true when it must tell its outline.
 #[tauri::command]
-fn ready(window: WebviewWindow) -> tauri::Result<()> { window.show() }
+fn ready(window: WebviewWindow) -> tauri::Result<bool> { window.show().map(|_| system::OUTLINED) }
 
 fn main() {
     let context = tauri::generate_context!();
     // Claude Code starts this same program for a question. That copy only carries the question to the pet that runs, and the answer back.
     if std::env::args().nth(1).as_deref() == Some(ask::FLAG) { std::process::exit(ask::carry(&context.config().identifier)) }
+    system::prepare();
     let app = tauri::Builder::default();
     // When he starts, the app you work in stays in front.
     #[cfg(target_os = "macos")]
@@ -142,7 +147,7 @@ fn main() {
     app
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .manage(Place(Mutex::new((0.0, 0.0, 0.0, 0.0)))).manage(Grabbed(AtomicBool::new(false))).manage(Home(Mutex::new(None))).manage(ask::Asks::default())
-        .invoke_handler(tauri::generate_handler![grab, fit, popup, tray, ready, leave, away, travel, idle, keys, ask::asked, ask::answer, link::link, link::linked])
+        .invoke_handler(tauri::generate_handler![grab, outline, fit, popup, tray, ready, leave, away, travel, idle, keys, ask::asked, ask::answer, link::link, link::linked])
         .on_menu_event(|app, event| match event.id().as_ref() { "quit" => app.exit(0), id => { let _ = app.emit("menu", id); } })
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -152,9 +157,8 @@ fn main() {
             TrayIconBuilder::with_id("tray").icon(icon).tooltip(&name).show_menu_on_left_click(true).build(app)?;
             let window = WebviewWindowBuilder::new(app, "pet", WebviewUrl::default()).title(&name).visible(false).transparent(true).decorations(false).shadow(false).resizable(false)
                 .always_on_top(true).visible_on_all_workspaces(true).skip_taskbar(true).focused(false).focusable(false).accept_first_mouse(true).background_throttling(BackgroundThrottlingPolicy::Disabled).build()?;
-            window.set_ignore_cursor_events(true)?;
-            #[cfg(target_os = "macos")]
-            system::as_panel(&window)?;
+            system::grab(&window, false)?;
+            system::as_pet(&window)?;
             cover(&window, true);
 
             let watched = window.clone();

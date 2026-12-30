@@ -8,13 +8,17 @@ use tauri::{AppHandle, Manager};
 const EVENT: &str = "PermissionRequest";
 
 fn settings(app: &AppHandle) -> Result<PathBuf, String> { Ok(crate::claude::folder(app.path().home_dir().map_err(|e| e.to_string())?).join("settings.json")) }
-fn program() -> Result<String, String> { Ok(std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned()) }
+fn program() -> Result<String, String> {
+    // An AppImage runs from a folder that is gone when it ends, and tells here where its file is.
+    if let Some(file) = std::env::var_os("APPIMAGE").filter(|_| cfg!(target_os = "linux")) { return Ok(file.to_string_lossy().into_owned()) }
+    Ok(std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned())
+}
 /// Claude Code will start this program at every question. So it must be at a place where it will still be tomorrow, and where nobody else can put another one.
 fn stays(program: &str) -> Result<(), String> {
     // macOS runs an app from its disk image, or from a hidden copy, until you move it.
     if cfg!(target_os = "macos") && (program.starts_with("/Volumes/") || program.contains("/AppTranslocation/")) { return Err("Move me to your Applications folder first, then try again.".into()) }
     #[cfg(unix)]
-    if Path::new(program).ancestors().any(|at| fs::metadata(at).is_ok_and(|m| open_to_others(&m))) { return Err("Other people can change the folder I am in. Move me to your Applications folder first, then try again.".into()) }
+    if Path::new(program).ancestors().any(|at| fs::metadata(at).is_ok_and(|m| open_to_others(&m))) { return Err(format!("Other people can change the folder I am in. Move me to {} first, then try again.", if cfg!(target_os = "macos") { "your Applications folder" } else { "a folder of your own" })) }
     Ok(())
 }
 /// Root can do everything anyway, and so can the administrators of a Mac, who share the Applications folder.
@@ -27,7 +31,8 @@ fn open_to_others(m: &fs::Metadata) -> bool {
 
 /// An entry of this pet, also one from before he was moved.
 fn ours(hook: &Value, program: &str) -> bool {
-    let name = |path: &str| path.rsplit(['/', '\\']).next().unwrap_or_default().to_lowercase();
+    // The file name of an AppImage goes on with its version: Pet_1.0.0_amd64.AppImage.
+    let name = |path: &str| { let file = path.rsplit(['/', '\\']).next().unwrap_or_default().to_lowercase(); if file.ends_with(".appimage") { file.split('_').next().unwrap_or_default().into() } else { file } };
     hook["args"] == json!([crate::ask::FLAG]) && hook["command"].as_str().is_some_and(|command| name(command) == name(program))
 }
 fn has(all: &Value, program: &str) -> bool {
