@@ -64,8 +64,6 @@ jobs:
         with: { name: "trail-${{ strategy.job-index }}", path: "screens/*" }
   gnome:
     needs: old
-    strategy: { fail-fast: false, matrix: { menu: [plain, focus] } }
-    env: { NUDAENG_MENU: '${{ matrix.menu }}' }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +85,7 @@ jobs:
           dbus-run-session bash /tmp/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'screens-gnome-${{ matrix.menu }}', path: "screens/*" }
+        with: { name: 'screens-gnome', path: "screens/*" }
   two-gnome:
     needs: old
     runs-on: ubuntu-24.04
@@ -121,14 +119,11 @@ jobs:
         with: { node-version: 22, cache: npm }
       - uses: actions/download-artifact@v4
         with: { pattern: 'packages-*', merge-multiple: true, path: packages }
-      - run: sudo apt-get update && sudo apt-get install -y xserver-xorg-core xserver-xorg-video-dummy xdotool x11-utils x11-xserver-utils xfwm4 imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0 ./packages/*.deb && npm ci
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool x11-utils x11-xserver-utils xfwm4 imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0 ./packages/*.deb && npm ci
       - name: Desktop
         timeout-minutes: 5
         run: |
-          printf 'Section "Device"\n Identifier "d"\n Driver "dummy"\n VideoRam 256000\nEndSection\nSection "Monitor"\n Identifier "m"\n HorizSync 5-1000\n VertRefresh 5-200\nEndSection\nSection "Screen"\n Identifier "s"\n Device "d"\n Monitor "m"\n DefaultDepth 24\n SubSection "Display"\n  Depth 24\n  Virtual 2560 800\n EndSubSection\nEndSection\n' > /tmp/x.conf
-          sudo Xorg :9 -config /tmp/x.conf -noreset -ac > /tmp/x.log 2>&1 & sleep 3; export DISPLAY=:9; xrandr || tail -30 /tmp/x.log
-          for o in DUMMY0 DUMMY1; do xrandr --newmode 1280x800 83.50 1280 1352 1480 1680 800 803 809 831 2>/dev/null; xrandr --addmode $o 1280x800; done; xrandr --output DUMMY0 --mode 1280x800 --pos 0x0 --primary; xrandr --output DUMMY1 --mode 1280x800 --pos 1280x0
-          dbus-run-session bash -c "xfwm4 --compositor=on & sleep 3; node test/two.mjs /usr/bin/nudaeng"
+          xvfb-run -a -s '-screen 0 2560x800x24 -noreset' dbus-run-session bash -c "xrandr --setmonitor left 1280/338x800/211+0+0 screen; xrandr --setmonitor right 1280/338x800/211+1280+0 none; xfwm4 --compositor=on & sleep 3; node test/two.mjs /usr/bin/nudaeng"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'screens-two-x11', path: "screens/*" }

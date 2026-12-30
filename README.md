@@ -24,7 +24,7 @@ Download the newest version from [Releases](../../releases/latest):
 | Windows 10 or 11 | `-setup.exe` | The app is not signed by Microsoft. Click **More info**, then **Run anyway** |
 | Ubuntu 22.04, Debian 12 or later | `.deb` | Install it with `sudo apt install ./Nudaeng_*.deb`, then open Nudaeng from your apps |
 | Fedora | `.rpm` | Install it with `sudo dnf install ./Nudaeng-*.rpm`, then open Nudaeng from your apps |
-| Another Linux | `.AppImage` | Put it in a folder of your own, make it executable with `chmod +x`, and open it |
+| Another Linux from 2024 or later | `.AppImage` | Put it in a folder of your own, make it executable with `chmod +x`, and open it |
 
 Right-click him, or click his face in the menu bar or the taskbar corner, for his size, the edges, every state, and **Quit**. Choose a state again to see another act. He does not start by himself when you log in.
 

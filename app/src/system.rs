@@ -144,7 +144,7 @@ mod os {
         Ok(())
     }
 
-    /// An own line to X11, which every thread may use.
+    /// A line to X11 of our own, which every thread may use.
     fn x11() -> Option<&'static (RustConnection, u32)> {
         static LINE: OnceLock<Option<(RustConnection, u32)>> = OnceLock::new();
         LINE.get_or_init(|| { let (line, screen) = x11rb::connect(None).ok()?; let root = line.setup().roots[screen].root; Some((line, root)) }).as_ref()
@@ -191,9 +191,11 @@ mod os {
 
     /// Under Wayland a menu does not hear of a click on another window, and gets no keys. So he takes the keyboard while it is open, and closes it when that goes somewhere else.
     pub fn beside_menu(window: &WebviewWindow, show: impl FnOnce() -> tauri::Result<()>) -> tauri::Result<()> {
-        if std::env::var_os("WAYLAND_DISPLAY").is_none() || std::env::var("NUDAENG_MENU").as_deref() == Ok("plain") { return show() }
-        let (before, mut mine) = (in_front(), None);
-        keys(window, true)?;
+        if std::env::var_os("WAYLAND_DISPLAY").is_none() { return show() }
+        // While you type an answer he has it already.
+        let (before, typing) = (in_front(), window.gtk_window()?.is_active());
+        let mut mine = before.filter(|_| typing);
+        if !typing { keys(window, true)? }
         let watch = gtk::glib::timeout_add_local(Duration::from_millis(100), move || {
             let now = in_front();
             if mine.is_none() { mine = now.filter(|_| now != before) }
@@ -202,7 +204,7 @@ mod os {
         });
         let done = show();
         watch.remove();
-        keys(window, false)?;
+        if !typing { keys(window, false)? }
         done
     }
 
