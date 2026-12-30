@@ -57,12 +57,12 @@ listen('pointer', async ({ payload }) => {
   if (down && pet.held() && !moving && (x < 0 || y < -60 || x > r.width || y > r.height + 120)) { moving = true; await invoke('fit', { here: true }).finally(() => { moving = false; }); }
   tell('pointermove', x, y); if (near(500)) calm = Math.min(calm, 30); grab(); card.hover(document.elementFromPoint(x, y));
 });
-for (const type of ['pointermove', 'pointerdown', 'pointerup']) {
+for (const type of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel']) {
   addEventListener(type, (e) => {
     if (own.has(e) || card.has(e.target)) return;
     e.stopImmediatePropagation(); at = [e.clientX, e.clientY];
     if (type === 'pointerdown' && e.button === 0 && !e.ctrlKey) { down = true; stage.setPointerCapture?.(e.pointerId); tell(type, ...at); }
-    if (down && (type === 'pointerup' || (type === 'pointermove' && !(e.buttons & 1)))) { down = false; tell('pointerup', ...at); if (!origin) localStorage.setItem('place', pet.now()); }
+    if (down && (type === 'pointerup' || type === 'pointercancel' || (type === 'pointermove' && !(e.buttons & 1)))) { down = false; tell('pointerup', ...at); if (!origin) localStorage.setItem('place', pet.now()); }
   }, true);
 }
 addEventListener('contextmenu', (e) => { e.preventDefault(); if (!card.has(e.target)) invoke('popup', { items: menu() }); });
