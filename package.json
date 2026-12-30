@@ -9,7 +9,7 @@
     "build": "node tools/app.mjs build",
     "new": "node tools/new.mjs",
     "page": "node tools/browser.mjs",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.mjs\"",
     "pictures": "node tools/pictures.mjs"
   },
   "devDependencies": {
