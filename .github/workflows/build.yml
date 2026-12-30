@@ -18,8 +18,10 @@ jobs:
         include:
           - { name: macOS, os: macos-15-intel, args: '--target universal-apple-darwin --bundles dmg', files: 'app/target/universal-apple-darwin/release/bundle/dmg/*.dmg' }
           - { name: Windows, os: windows-latest, args: '--bundles nsis', files: 'app/target/release/bundle/nsis/*-setup.exe' }
-          # The oldest system in use decides: what is built here also runs on newer ones.
-          - { name: Linux, os: ubuntu-22.04, args: '--bundles deb,rpm,appimage', files: 'app/target/release/bundle/*/*.{deb,rpm,AppImage}' }
+          # What is built on an old system also runs on newer ones, and there it uses the WebKit of that system.
+          - { name: Linux, os: ubuntu-22.04, args: '--bundles deb,rpm', files: 'app/target/release/bundle/*/*.{deb,rpm}' }
+          # An AppImage brings the WebKit of this system along. See prepare() in system.rs for what an older one does.
+          - { name: AppImage, os: ubuntu-24.04, args: '--bundles appimage', files: 'app/target/release/bundle/appimage/*.AppImage' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -30,7 +32,7 @@ jobs:
         with: { targets: "${{ matrix.name == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}" }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: app, cache-on-failure: true }
-      - if: matrix.name == 'Linux'
+      - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xdotool x11-utils xfwm4 imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0
       - run: npm ci
       - run: npm test
@@ -50,11 +52,12 @@ jobs:
           Start-Process -Wait (Get-Item app/target/release/bundle/nsis/*-setup.exe).FullName /S
           ./test/desktop.ps1 "$env:LOCALAPPDATA/$($pet.productName)/$($pet.mainBinaryName).exe" $pet.identifier
       - name: Install the app and try it on the desktop
-        if: matrix.name == 'Linux'
+        if: runner.os == 'Linux'
         timeout-minutes: 8
+        env: { APPIMAGE_EXTRACT_AND_RUN: 1 }
         run: |
-          sudo apt-get install -y ./app/target/release/bundle/deb/*.deb
-          app=/usr/bin/$(jq -r .mainBinaryName app/gen/*/tauri.json)
+          if [ ${{ matrix.name }} = AppImage ]; then mkdir ~/apps && cp ${{ matrix.files }} ~/apps/ && app=$(ls ~/apps/*)
+          else sudo apt-get install -y ./app/target/release/bundle/deb/*.deb && app=/usr/bin/$(jq -r .mainBinaryName app/gen/*/tauri.json); fi
           xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session bash -c "xfwm4 --compositor=on & sleep 3; node test/desktop.mjs $app"
       - if: always()
         shell: bash

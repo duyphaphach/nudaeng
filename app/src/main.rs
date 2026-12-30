@@ -128,7 +128,7 @@ fn outline(window: WebviewWindow, boxes: Vec<[i32; 4]>) -> tauri::Result<()> { s
 #[tauri::command]
 fn fit(window: WebviewWindow, here: bool) { cover(&window, here); }
 #[tauri::command]
-fn popup(app: AppHandle, window: WebviewWindow, items: Vec<Line>) -> tauri::Result<()> { menu(&app, &items)?.popup(window.as_ref().window()) }
+fn popup(app: AppHandle, window: WebviewWindow, items: Vec<Line>) -> tauri::Result<()> { let menu = menu(&app, &items)?; system::beside_menu(&window, || menu.popup(window.as_ref().window())) }
 #[tauri::command]
 fn tray(app: AppHandle, items: Vec<Line>) -> tauri::Result<()> { app.tray_by_id("tray").map_or(Ok(()), |t| t.set_menu(Some(menu(&app, &items)?))) }
 /// The page is there. The answer is true when it must tell its outline.

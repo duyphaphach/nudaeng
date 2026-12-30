@@ -53,6 +53,7 @@ mod os {
     pub fn grab(window: &WebviewWindow, on: bool) -> tauri::Result<()> { window.set_ignore_cursor_events(!on) }
     pub const OUTLINED: bool = false;
     pub fn outline(_: &WebviewWindow, _: Vec<[i32; 4]>) -> tauri::Result<()> { Ok(()) }
+    pub fn beside_menu(_: &WebviewWindow, show: impl FnOnce() -> tauri::Result<()>) -> tauri::Result<()> { show() }
 
     /// macOS keeps the other app in front by itself.
     pub fn front(_: &WebviewWindow) -> tauri::Result<fn()> { Ok(|| {}) }
@@ -97,13 +98,14 @@ mod os {
     pub fn grab(window: &WebviewWindow, on: bool) -> tauri::Result<()> { window.set_ignore_cursor_events(!on) }
     pub const OUTLINED: bool = false;
     pub fn outline(_: &WebviewWindow, _: Vec<[i32; 4]>) -> tauri::Result<()> { Ok(()) }
+    pub fn beside_menu(_: &WebviewWindow, show: impl FnOnce() -> tauri::Result<()>) -> tauri::Result<()> { show() }
 }
 
 /// Everything goes through X11, also in a Wayland session, where XWayland runs it. Wayland itself lets no app put its window at a place or keep it above the others.
 #[cfg(target_os = "linux")]
 mod os {
     use gtk::{cairo::{RectangleInt, Region}, gdk::WindowTypeHint, gio, prelude::*};
-    use std::sync::{OnceLock, atomic::{AtomicU32, Ordering::Relaxed}};
+    use std::{sync::{OnceLock, atomic::{AtomicU32, Ordering::Relaxed}}, time::Duration};
     use tauri::WebviewWindow;
     use x11rb::{CURRENT_TIME, connection::Connection, protocol::{screensaver, xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask}}, rust_connection::RustConnection};
 
@@ -112,8 +114,9 @@ mod os {
     pub fn prepare() {
         let default = |name, value| if std::env::var_os(name).is_none() { unsafe { std::env::set_var(name, value) } };
         default("GDK_BACKEND", "x11");
-        // Then only the part of the window that changed is drawn: he needs a fifth of the work. Some graphics drivers also leave the window empty without these: https://github.com/tauri-apps/tauri/issues/9394
-        for name in ["WEBKIT_DISABLE_COMPOSITING_MODE", "WEBKIT_DISABLE_DMABUF_RENDERER"] { default(name, "1") }
+        // Then only the part of the window that changed is drawn: without a graphics card he needs a fifth of the work. Some graphics drivers also leave the window empty without these: https://github.com/tauri-apps/tauri/issues/9394
+        // Before 2.52 the old pictures of him stay on the screen this way.
+        if unsafe { webkit2gtk_sys::webkit_get_minor_version() } >= 52 { for name in ["WEBKIT_DISABLE_COMPOSITING_MODE", "WEBKIT_DISABLE_DMABUF_RENDERER"] { default(name, "1") } }
     }
 
     /// A small helper window, so that a desktop with tiles does not make him one of them. KDE hides such windows while their app is not in front, so there he stays a normal one.
@@ -174,23 +177,33 @@ mod os {
         // You may have gone on to another window already.
         if !mine { return Ok(()) }
         match BEFORE.load(Relaxed) {
-            // Only a window that goes away hands the keyboard back to a Wayland window.
+            // Only a window that goes away hands the keyboard back to a Wayland window. So one that nobody sees takes it, and goes.
             0 => {
-                let gtk = window.gtk_window()?;
-                match std::env::var("NUDAENG_KEYS").as_deref() {
-                    Ok("later") => { gtk.hide(); gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || { gtk.show_all(); gtk.set_keep_above(true); gtk.stick(); }); }
-                    Ok("helper") => {
-                        let helper = gtk::Window::new(gtk::WindowType::Toplevel);
-                        helper.set_type_hint(WindowTypeHint::Utility); helper.set_decorated(false); helper.set_default_size(1, 1); helper.set_skip_taskbar_hint(true); helper.set_opacity(0.0);
-                        helper.show(); helper.present();
-                        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || unsafe { helper.destroy() });
-                    }
-                    _ => { window.hide()?; window.show()? }
-                }
+                let last = gtk::Window::new(gtk::WindowType::Toplevel);
+                last.set_type_hint(WindowTypeHint::Utility); last.set_decorated(false); last.set_default_size(1, 1); last.set_skip_taskbar_hint(true); last.set_opacity(0.0);
+                last.show(); last.present();
+                gtk::glib::timeout_add_local_once(Duration::from_millis(150), move || unsafe { last.destroy() });
                 Ok(())
             }
             before => { to_front(before); Ok(()) }
         }
+    }
+
+    /// Under Wayland a menu does not hear of a click on another window, and gets no keys. So he takes the keyboard while it is open, and closes it when that goes somewhere else.
+    pub fn beside_menu(window: &WebviewWindow, show: impl FnOnce() -> tauri::Result<()>) -> tauri::Result<()> {
+        if std::env::var_os("WAYLAND_DISPLAY").is_none() || std::env::var("NUDAENG_MENU").as_deref() == Ok("plain") { return show() }
+        let (before, mut mine) = (in_front(), None);
+        keys(window, true)?;
+        let watch = gtk::glib::timeout_add_local(Duration::from_millis(100), move || {
+            let now = in_front();
+            if mine.is_none() { mine = now.filter(|_| now != before) }
+            else if now != mine && let Some(menu) = gtk::grab_get_current().and_then(|w| w.downcast::<gtk::Menu>().ok()) { menu.cancel() }
+            gtk::glib::ControlFlow::Continue
+        });
+        let done = show();
+        watch.remove();
+        keys(window, false)?;
+        done
     }
 
     /// Only GNOME tells this under Wayland. X11 knows nothing there about what you do in other windows.

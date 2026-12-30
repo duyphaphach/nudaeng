@@ -80,9 +80,10 @@ try {
   await sleep(5); await point(400, 300); reply = ask(); await work(20); e = (await shot('10-elsewhere')).card; check('he comes although you never pause', e); session('busy'); said = await reply(); await sleep(1);
   check(`he takes the card away when you answer in Claude Code: ${said}`, e && said === 'nothing' && !(await shot('11-gone')).card);
 
-  session('waiting', 'permission prompt'); await sleep(6); const f = (await shot('12-back')).him; await point(f.x, TOP + 60); await sleep(0.5); await down(3); await up(3); await sleep(2); await shot('13-menu');
-  // The sixth line of his menu tells Claude Code to bring its questions here.
-  for (let i = 0; i < 6; i++) { hands.key('Down'); await sleep(0.1); } await shot('14-link'); hands.key('Return'); await sleep(2); await shot('15-linked');
+  session('waiting', 'permission prompt'); await sleep(6); const f = (await shot('12-back')).him, menu = async (name) => { await point(f.x, TOP + 60); await sleep(0.5); await down(3); await up(3); await sleep(1.5); return (await shot(name)).card; };
+  check('a right-click opens his menu', await menu('13-menu')); await click(200, 600); await sleep(1); check('a click beside it closes it', !(await shot('14-closed')).card);
+  // The sixth of its nine lines tells Claude Code to bring its questions here.
+  const m = await menu('15-again'); if (m) await click(m.right - 60, m.top + (m.bottom - m.top) * 0.61); await sleep(2); await shot('16-linked');
   const settings = join(claude, 'settings.json'), hook = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).hooks?.PermissionRequest?.[0].hooks[0] : null; check(`his menu links him to Claude Code: ${hook?.command}`, hook?.args[0] === '--ask' && existsSync(hook.command));
   session('idle'); await point(300, 300); await sleep(5); const t0 = use(pet.pid); await sleep(10); const t1 = use(pet.pid); check('he is still running', ended === null);
   console.log(`uses ${((t1.seconds - t0.seconds) * 10).toFixed(0)}% of one core and ${t1.memory.toFixed(0)} MB in ${t1.count} processes, on a machine without a graphics card`);
