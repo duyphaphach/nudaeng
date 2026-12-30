@@ -37,8 +37,8 @@ async function shot(name) {
   const box = (dots) => { const xs = dots.map(([x]) => x), ys = dots.map(([, y]) => y), mean = (list) => Math.round(list.reduce((a, b) => a + b, 0) / list.length); return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys), x: mean(xs), y: mean(ys), count: dots.length }; };
   return { him: all.length < 40 ? null : { ...box(all), white: white.length }, card: white.length < 2000 ? null : box(white), cookies: cookies.length < 60 ? null : box(cookies) };
 }
-/** He tells a joke now and then. This looks again until there is no bubble. */
-async function find(name) { let him; for (let i = 0; i < 20; i++) { ({ him } = await shot(name)); if (him && him.white < 80) break; await sleep(1); } return him; }
+/** He tells a joke now and then. This looks again until there is no bubble, also none that just fades. */
+async function find(name) { let him; for (let i = 0; i < 20; i++) { ({ him } = await shot(name)); if (him && him.white < 80) { await sleep(0.5); ({ him } = await shot(name)); if (him && him.white < 80) break; } await sleep(1); } return him; }
 async function card(name) { for (let i = 0; i < 12; i++) { await sleep(2); const { card } = await shot(name); if (card) { await sleep(1); return card; } } return null; }
 
 // A session of this very process, so that he has something to follow.

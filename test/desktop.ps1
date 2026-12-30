@@ -54,8 +54,8 @@ function Cookies($name) {
   $m = $xs | Measure-Object -Average; $n = $ys | Measure-Object -Minimum -Maximum
   [pscustomobject]@{ X = [int]$m.Average; Top = $n.Minimum; Bottom = $n.Maximum }
 }
-# He tells a joke now and then. This looks again until there is no bubble, the large white thing beside him.
-function Find-Quiet($name) { for ($i = 0; $i -lt 20; $i++) { $a = Find $name; if ($a -and $a.White -lt 80) { break }; Start-Sleep 1 }; $a }
+# He tells a joke now and then. This looks again until there is no bubble, the large white thing beside him, also none that just fades.
+function Find-Quiet($name) { for ($i = 0; $i -lt 20; $i++) { $a = Find $name; if ($a -and $a.White -lt 80) { Start-Sleep -Milliseconds 500; $a = Find $name; if ($a -and $a.White -lt 80) { break } }; Start-Sleep 1 }; $a }
 # The card is the only large white thing on the screen.
 function Card($name) {
   $b = Shot $name; $xs = @(); $ys = @()
